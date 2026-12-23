@@ -2,7 +2,14 @@
   "name": "software-concepts-challenges",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=24" },
-  "scripts": { "start": "node src/server.js", "test": "node --env-file=.env --test" },
-  "dependencies": { "pg": "^8.23.1" }
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --env-file=.env --test \"test/**/*.test.js\" \"tools/**/*.test.js\" \"practice-api/test/*.test.js\""
+  },
+  "dependencies": {
+    "pg": "^8.23.1"
+  }
 }
