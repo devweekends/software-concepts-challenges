@@ -8,6 +8,11 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { startFakeModelApi } from '../../../fake/model-api.js';
 
+// A test run inside this check must report its own result: without this, Node treats it as part of
+// this run (NODE_TEST_CONTEXT) and it always exits 0, even when its tests fail.
+const childEnv = { ...process.env };
+delete childEnv.NODE_TEST_CONTEXT;
+
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const results = readFileSync(new URL('results.md', import.meta.url), 'utf8');
 const call = (fake, mode, key) => fetch(`${fake.url}/v1/generate`, {
@@ -57,7 +62,7 @@ test('the fake keeps the contract', async () => {
   const fake = await startFakeModelApi();
   try {
     // The fake runs inside this process, so the check must run without blocking it (no spawnSync).
-    const run = await promisify(execFile)(process.execPath, ['tools/contract-check.mjs', fake.url, fake.key], { cwd: root, encoding: 'utf8' })
+    const run = await promisify(execFile)(process.execPath, ['tools/contract-check.mjs', fake.url, fake.key], { env: childEnv, cwd: root, encoding: 'utf8' })
       .catch((err) => err);
     assert.equal(run.code ?? 0, 0, run.stdout);
   } finally { await fake.close(); }
@@ -71,14 +76,14 @@ test('the service calls the client through practiceClient, so a test can swap it
 test('the Generate tests use the fake and pass', () => {
   const source = readFileSync(`${root}test/generate.test.js`, 'utf8');
   assert.match(source, /startFakeModelApi/, 'test/generate.test.js should start the fake in before()');
-  const run = spawnSync(process.execPath, ['--env-file=.env', '--test', 'test/generate.test.js'], { cwd: root, encoding: 'utf8' });
+  const run = spawnSync(process.execPath, ['--env-file=.env', '--test', 'test/generate.test.js'], { env: childEnv, cwd: root, encoding: 'utf8' });
   assert.equal(run.status, 0, `test/generate.test.js failed:\n${run.stdout}`);
 });
 
 test('your two unit tests are written and pass', () => {
   const source = readFileSync(`${root}test/generate-unit.test.js`, 'utf8');
   assert.ok(!/todo:/.test(source), 'test/generate-unit.test.js still has a { todo: ... }. Write the test, then delete the todo part');
-  const run = spawnSync(process.execPath, ['--env-file=.env', '--test', 'test/generate-unit.test.js'], { cwd: root, encoding: 'utf8' });
+  const run = spawnSync(process.execPath, ['--env-file=.env', '--test', 'test/generate-unit.test.js'], { env: childEnv, cwd: root, encoding: 'utf8' });
   assert.equal(run.status, 0, `test/generate-unit.test.js failed:\n${run.stdout}`);
 });
 

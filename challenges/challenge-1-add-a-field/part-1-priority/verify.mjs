@@ -8,6 +8,11 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 
+// A test run inside this check must report its own result: without this, Node treats it as part of
+// this run (NODE_TEST_CONTEXT) and it always exits 0, even when its tests fail.
+const childEnv = { ...process.env };
+delete childEnv.NODE_TEST_CONTEXT;
+
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const results = readFileSync(new URL('results.md', import.meta.url), 'utf8');
 try { process.loadEnvFile(`${root}.env`); } catch { /* no .env file: the test below says so */ }
@@ -40,14 +45,14 @@ test('the database has a priority column that is never empty and defaults to nor
 });
 
 test('the provided leak tests pass', () => {
-  const run = spawnSync(process.execPath, ['--env-file=.env', '--test', 'test/leak.test.js'], { cwd: root, encoding: 'utf8' });
+  const run = spawnSync(process.execPath, ['--env-file=.env', '--test', 'test/leak.test.js'], { env: childEnv, cwd: root, encoding: 'utf8' });
   assert.equal(run.status, 0, `test/leak.test.js failed. Read the first failure:\n${run.stdout}`);
 });
 
 test('your two priority tests are written and pass', () => {
   const source = readFileSync(`${root}test/priority.test.js`, 'utf8');
   assert.ok(!/todo:/.test(source), 'test/priority.test.js still has a { todo: ... } on a test. Write the test, then delete the todo part');
-  const run = spawnSync(process.execPath, ['--env-file=.env', '--test', 'test/priority.test.js'], { cwd: root, encoding: 'utf8' });
+  const run = spawnSync(process.execPath, ['--env-file=.env', '--test', 'test/priority.test.js'], { env: childEnv, cwd: root, encoding: 'utf8' });
   assert.equal(run.status, 0, `test/priority.test.js failed:\n${run.stdout}`);
 });
 

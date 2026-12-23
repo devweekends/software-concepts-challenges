@@ -6,11 +6,16 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
+// A test run inside this check must report its own result: without this, Node treats it as part of
+// this run (NODE_TEST_CONTEXT) and it always exits 0, even when its tests fail.
+const childEnv = { ...process.env };
+delete childEnv.NODE_TEST_CONTEXT;
+
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const results = readFileSync(new URL('results.md', import.meta.url), 'utf8');
 
 test('the log tests pass', () => {
-  const run = spawnSync(process.execPath, ['--env-file=.env', '--test', 'challenges/challenge-2-broken-errands/warmup-2-logs-network-database/log.check.js'], { cwd: root, encoding: 'utf8' });
+  const run = spawnSync(process.execPath, ['--env-file=.env', '--test', 'challenges/challenge-2-broken-errands/warmup-2-logs-network-database/log.check.js'], { env: childEnv, cwd: root, encoding: 'utf8' });
   assert.equal(run.status, 0, `log.check.js fails. Read the first failure:\n${run.stdout}`);
 });
 
