@@ -53,7 +53,7 @@ The checks prove that the copy works and that you wrote every field. They cannot
 - The hint ladder for each fault is in the README of its part, folded. Open hint 1 only after 15 minutes. Each hint costs nothing in the checks. Write in your write-up which hints you opened.
 - One fault at a time. Each copy runs on port 3002, so stop one copy (Ctrl+C) before you start the next.
 - Faults 6 and 7 start programs that keep running in the background. When you are done with them, run `node tools/fault.mjs stop`.
-- Fault 3 stops your database container. Your own Errand stops working too until you fix it. That is part of the fault.
+- One fault also breaks your own Errand until you fix it. That is part of the fault: finish it, and its fix brings yours back too.
 
 ## Tools you will use
 
