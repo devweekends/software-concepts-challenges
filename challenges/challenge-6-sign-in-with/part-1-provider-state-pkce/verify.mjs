@@ -63,7 +63,7 @@ test('migration 007 ran, with the unique index on (issuer, subject)', async () =
 test('the provider sign-in tests pass, none skipped', () => {
   const run = spawnSync(process.execPath, ['--env-file=.env', '--test', 'test/provider-sign-in.test.js'], { env: childEnv, cwd: root, encoding: 'utf8' });
   assert.equal(run.status, 0, `test/provider-sign-in.test.js failed. Did you run node tools/start-challenge.mjs 6? Read the first failure:\n${run.stdout}`);
-  assert.match(run.stdout, /ℹ skipped 0/, 'some tests were skipped: is the provider running? docker compose --profile auth up -d');
+  assert.match(run.stdout, /(ℹ|#) skipped 0\b/, 'some tests were skipped: is the provider running? docker compose --profile auth up -d');
 });
 
 test('every test in test/ passes', () => {
