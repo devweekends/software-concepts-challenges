@@ -3,9 +3,15 @@
 import * as tasks from './controllers/tasks.js';
 import * as profile from './controllers/profile.js';
 import * as generations from './controllers/generations.js';
+import * as auth from './controllers/auth.js';
+import { signedIn } from './auth/current-user.js';
 
 /** @param {ReturnType<typeof import('./router.js').createRouter>} router */
 export function registerRoutes(router) {
+  // TODO(auth): wrap every task, generation and profile route in signedIn(...), for example
+  //   router.add('GET', '/tasks', signedIn(tasks.list));
+  // Leave four open: GET / (it shows the sign-in page), the three /auth routes and the webhook.
+  void signedIn;
   router.add('GET', '/', tasks.listPage);
   router.add('GET', '/tasks', tasks.list);
   router.add('POST', '/tasks', tasks.create);
@@ -17,4 +23,8 @@ export function registerRoutes(router) {
   router.add('POST', '/tasks/:id/generations', generations.create);
   router.add('GET', '/generations/:id', generations.show);
   router.add('POST', '/webhooks/practice', generations.receiveWebhook);
+  // Challenge 5: accounts and sessions.
+  router.add('POST', '/auth/sign-up', auth.signUp);
+  router.add('POST', '/auth/sign-in', auth.signIn);
+  router.add('POST', '/auth/sign-out', auth.signOut);
 }

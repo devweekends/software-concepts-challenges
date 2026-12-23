@@ -3,6 +3,8 @@
 import { getProfile } from '../services/profile.js';
 import { toUserResponse } from '../shapes/user-response.js';
 
+// TODO(auth): challenge 5. Once src/routes.js wraps show in signedIn(...), show the signed-in user's
+// profile: getProfile(ctx.user.id).
 /** @type {import('../router.js').Handler} */
 export async function show(req, res) {
   const user = await getProfile();

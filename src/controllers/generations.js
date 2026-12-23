@@ -7,6 +7,10 @@ import { log } from '../log.js';
 
 const parseId = (text) => (/^[0-9]{1,9}$/.test(text) ? Number(text) : null);
 
+// TODO(auth): challenge 5. Once src/routes.js wraps create and show in signedIn(...), use ctx.user
+// instead of LOCAL_USER_ID. In create, load the task with loadTask (src/services/tasks.js) and ask
+// authorize(ctx.user, 'generate', task) first; answer 429 with Retry-After when the daily limit says so.
+
 /** POST /tasks/:id/generations: answer 202 at once, with the address to ask later. @type {import('../router.js').Handler} */
 export async function create(req, res, { params }) {
   const taskId = parseId(params.id);
