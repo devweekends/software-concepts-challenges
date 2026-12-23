@@ -33,6 +33,7 @@ export async function findById(ownerId, id) {
  * @returns {Promise<import('../shapes/task-model.js').Task>}
  */
 export async function insert(ownerId, dto) {
+  // TODO(logs): after the INSERT, log.info('row inserted', { layer: 'repository', table: 'tasks', id }).
   // TODO(priority): write the priority too: add the column to the INSERT, add $4, pass dto.priority.
   const result = await query(
     `INSERT INTO tasks (owner_id, title, due_at) VALUES ($1, $2, $3) RETURNING ${COLUMNS}`,

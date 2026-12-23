@@ -42,6 +42,7 @@ export async function create(req, res) {
   const body = await readJson(req);
   if (!body.ok) return res.status(400).json({ errors: body.errors });
   const dto = fromCreateTaskRequest(body.value);
+  // TODO(logs): log.warn when the DTO refuses the body (with its errors), log.info when it accepts it. layer: 'controller'.
   if (!dto.ok) return res.status(400).json({ errors: dto.errors });
   const created = await service.createTask(LOCAL_USER_ID, dto.value, now());
   if (!created.ok) return res.status(STATUS[created.reason]).json({ errors: created.errors });

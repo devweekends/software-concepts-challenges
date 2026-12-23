@@ -28,6 +28,7 @@ export async function getTask(ownerId, id) {
  * @returns {Promise<TaskResult>}
  */
 export async function createTask(ownerId, dto, now) {
+  // TODO(logs): log.info when a rule refuses the task, and when the task is created (with its id). layer: 'service'.
   const dueAt = dueAtFromText(dto.due);
   if (dueAt && dayNumber(dueAt) < dayNumber(now)) {
     return { ok: false, reason: 'invalid', errors: ['due must not be in the past'] };

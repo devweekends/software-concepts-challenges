@@ -25,6 +25,9 @@ export function createRouter() {
     },
 
     /** @param {import('node:http').IncomingMessage} req @param {import('node:http').ServerResponse} rawRes */
+    // TODO(logs): give every request an id. Import log and withRequestId from './log.js', and run the
+    // body of handle inside withRequestId(() => ...). When the answer is sent (rawRes.on('finish', ...)),
+    // write log.info('request done', { layer: 'router', method, path, status, ms }).
     async handle(req, rawRes) {
       const res = addResponseHelpers(rawRes);
       const { pathname } = new URL(req.url ?? '/', 'http://localhost');
@@ -38,6 +41,7 @@ export function createRouter() {
         try {
           await route.handler(req, res, { params });
         } catch (err) {
+          // TODO(logs): replace console.error with log.error('request failed', { layer: 'router', ..., err }).
           console.error(err);
           if (!res.headersSent) res.status(500).json({ error: 'internal error' });
         }
