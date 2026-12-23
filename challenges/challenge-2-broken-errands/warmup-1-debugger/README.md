@@ -44,7 +44,7 @@ Open your copy in VS Code. The configurations are in [.vscode/launch.json](../..
 | 2 | Open [usage-report.js](usage-report.js) and click left of line 18 to set a breakpoint | A red dot |
 | 3 | Run and Debug (Ctrl+Shift+D), choose "Warm-up 1: usage report", press F5 | The program pauses on line 18. The Variables panel shows `i`, `call`, `day`, `before`, `totals` |
 | 4 | Press F5 (continue) a few times and watch `before` | It grows 0, 40, 80, 120 on 1 December |
-| 5 | Add a watch: `typeof totals[day]` | It says `number`, until one call later it says `string` |
+| 5 | Add a watch: `typeof totals['2026-12-02']` | `undefined` until the first call of 2 December, then `number`, then `string` after the seventh call |
 | 6 | Right-click the red dot, "Edit Breakpoint", choose Expression, type `i === 6`. Restart (Ctrl+Shift+F5) | It pauses once, on the seventh call. Look at `call.credits` in the Variables panel |
 | 7 | Remove the breakpoint. Right-click left of line 18, "Add Logpoint", type `{day} {before} {call.credits}`. Run again | The Debug Console prints one line per call. You changed no code |
 | 8 | Fix the line so the total is always a number. Run the test again | `pass 2`, `fail 0` |
