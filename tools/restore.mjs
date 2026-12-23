@@ -2,33 +2,31 @@
 // Rebuilds Errand as it is at the end of a challenge, so you can start the next one.
 //   node tools/restore.mjs 0    the end of challenge 0: .env, .gitignore, the hook, Docker, migration 001
 //   node tools/restore.mjs 1    the end of challenge 1: everything in 0, plus priority through every layer
+//   node tools/restore.mjs 2    the end of challenge 2: everything in 1, plus the logs and the warm-up fix
 // Read the answers after you have tried the challenge yourself. If you use a restore, say so.
 //
-// Files that a restore replaces are copied to restore-backup/<time>/ first. Your results.md files are never touched.
+// The answers are in restore/challenge-<n>/, laid out like the project. A restore to n copies the
+// answers of challenges 1 to n, in that order. Files that a restore replaces are copied to
+// restore-backup/<time>/ first. Your results.md files and your fault write-ups are never touched.
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
 
-// The files that challenge 1 adds or changes. The answers live in a folder with the same layout.
-// The folder is restore/challenge-1 in this repository, or the folder named in ERRAND_SOLUTION_DIR.
-const CHALLENGE_1_FILES = [
-  'db/migrations/002_add_priority.sql',
-  'src/shapes/task-request.js',
-  'src/shapes/task-model.js',
-  'src/shapes/task-response.js',
-  'src/repositories/tasks.js',
-  'src/views/task-list.js',
-  'test/priority.test.js',
-];
+const LAST = 2;
+const WHAT = {
+  0: 'end of challenge 0: .env, .gitignore, the hook, Docker, migration 001',
+  1: 'end of challenge 1: the above, plus priority through every layer',
+  2: 'end of challenge 2: the above, plus structured logs and the warm-up 1 fix',
+};
 
 const target = process.argv[2];
 if (target === '--list' || target === undefined) {
-  console.log('node tools/restore.mjs 0   end of challenge 0: .env, .gitignore, the hook, Docker, migration 001');
-  console.log('node tools/restore.mjs 1   end of challenge 1: the above, plus priority through every layer');
+  for (const [n, what] of Object.entries(WHAT)) console.log(`node tools/restore.mjs ${n}   ${what}`);
   process.exit(target === undefined ? 1 : 0);
 }
-if (target !== '0' && target !== '1') {
-  console.error(`Unknown challenge "${target}". Use 0 or 1. See: node tools/restore.mjs --list`);
+const last = Number(target);
+if (!/^[0-9]+$/.test(target) || last > LAST) {
+  console.error(`Unknown challenge "${target}". Use a number from 0 to ${LAST}. See: node tools/restore.mjs --list`);
   process.exit(1);
 }
 if (!existsSync('docker-compose.yml') || !existsSync('tools/migrate.mjs')) {
@@ -42,16 +40,23 @@ const run = (command, args) => {
   if (result.status !== 0) { console.error(`FAILED: ${command} ${args.join(' ')}`); process.exit(1); }
 };
 
+/** Every file under a folder, as paths relative to it. */
+function filesIn(folder) {
+  return readdirSync(folder, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => relative(folder, join(entry.parentPath, entry.name)).replaceAll('\\', '/'));
+}
+
 // Check first, so a restore that cannot finish changes nothing.
-let solutionDir = null;
-if (target === '1') {
-  solutionDir = process.env.ERRAND_SOLUTION_DIR ?? 'restore/challenge-1';
-  const missing = CHALLENGE_1_FILES.filter((file) => !existsSync(join(solutionDir, file)));
-  if (missing.length > 0) {
-    console.error(`FAILED: the answers for challenge 1 are not in ${solutionDir} (missing: ${missing.join(', ')}).`);
-    console.error('Ask your mentor for the answers, or set ERRAND_SOLUTION_DIR to the folder that holds them.');
+const answerDirs = [];
+for (let n = 1; n <= last; n++) {
+  const folder = n === 1 && process.env.ERRAND_SOLUTION_DIR ? process.env.ERRAND_SOLUTION_DIR : `restore/challenge-${n}`;
+  if (!existsSync(folder) || filesIn(folder).length === 0) {
+    console.error(`FAILED: the answers for challenge ${n} are not in ${folder}.`);
+    console.error('Get the newest files from the template (see the README of challenge 2), or ask your mentor.');
     process.exit(1);
   }
+  answerDirs.push(folder);
 }
 
 // Challenge 0: .env exists, .gitignore lists it, the hook is on, Docker runs, migration 001 is applied.
@@ -70,21 +75,25 @@ if (existsSync('.git')) run('git', ['config', 'core.hooksPath', '.githooks']);
 run('docker', ['compose', 'up', '-d']);
 run(process.execPath, ['tools/migrate.mjs']);
 
-// Challenge 1: the answers go over the files you edited.
-if (solutionDir) {
+// Challenges 1 to n: the answers go over the files you edited, one challenge after another.
+if (answerDirs.length > 0) {
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  for (const file of CHALLENGE_1_FILES) {
-    if (existsSync(file)) {
-      // The .bak ending keeps node --test from running a saved test file.
-      const saved = join('restore-backup', stamp, `${file}.bak`);
-      mkdirSync(dirname(saved), { recursive: true });
-      copyFileSync(file, saved);
+  const saved = new Set();
+  for (const folder of answerDirs) {
+    for (const file of filesIn(folder)) {
+      if (existsSync(file) && !saved.has(file)) {
+        // The .bak ending keeps node --test from running a saved test file.
+        const backup = join('restore-backup', stamp, `${file}.bak`);
+        mkdirSync(dirname(backup), { recursive: true });
+        copyFileSync(file, backup);
+        saved.add(file);
+      }
+      mkdirSync(dirname(file), { recursive: true });
+      copyFileSync(join(folder, file), file);
+      console.log(`restored ${file}`);
     }
-    mkdirSync(dirname(file), { recursive: true });
-    copyFileSync(join(solutionDir, file), file);
-    console.log(`restored ${file}`);
   }
-  console.log(`your own versions are saved in restore-backup/${stamp}/`);
+  if (saved.size > 0) console.log(`your own versions are saved in restore-backup/${stamp}/`);
   run(process.execPath, ['tools/migrate.mjs']);
 }
 console.log(`restore ${target} done`);
