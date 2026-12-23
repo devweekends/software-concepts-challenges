@@ -160,7 +160,7 @@ export const FAULTS = {
 
   7: {
     symptom: 'You change Errand and start it again, but the page does not change.',
-    start: 'An old copy of Errand is already running on port {port}.\nNow change the heading in {dir}/src/views/task-list.js from <h1>Errand</h1> to <h1>Errand: fault 7</h1>.\nThen start it in a new terminal:\n  cd {dir}\n  npm start\nOpen http://127.0.0.1:{port} and look at the heading.',
+    start: 'Change the heading in {dir}/src/views/task-list.js from <h1>Errand</h1> to <h1>Errand: fault 7</h1>.\nThen start it in a new terminal:\n  cd {dir}\n  npm start\nOpen http://127.0.0.1:{port} and look at the heading.',
     // An old process holds the port, and this copy no longer explains EADDRINUSE.
     setup(ctx, n) {
       ctx.change(n, 'src/server.js',
