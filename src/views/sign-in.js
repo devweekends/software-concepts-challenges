@@ -1,4 +1,4 @@
-// src/views/sign-in.js (provided in challenge 5)
+// src/views/sign-in.js (provided in challenge 5; challenge 6 adds the "Sign in with" link)
 // View: the page for someone who is not signed in. Two small forms, sign in and make an account.
 // The script sends them to /auth/sign-in and /auth/sign-up. The browser keeps the sid cookie itself;
 // no script here can read it (HttpOnly), and none needs to.
@@ -26,6 +26,8 @@ export function renderSignIn() {
   <button type="submit">Sign in</button>
   <span id="sign-in-error" class="error"></span>
 </form>
+<h2>Or sign in with another site</h2>
+<p><a id="sign-in-with-provider" href="/auth/provider/start">Sign in with the local provider</a></p>
 <h2>New here? Make an account</h2>
 <form id="sign-up">
   <label>Email <input name="email" type="email" autocomplete="username" required></label>
