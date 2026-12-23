@@ -1,1 +1,4 @@
 node_modules/
+
+# Broken copies made by node tools/fault.mjs
+.faults/

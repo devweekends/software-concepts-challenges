@@ -1,0 +1,8 @@
+{
+  "name": "errand-fault-copy",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js"
+  }
+}
