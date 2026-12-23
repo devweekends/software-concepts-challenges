@@ -9,15 +9,19 @@
 //                              which sends its webhooks to that copy. Press Ctrl+C to stop both.
 //   node tools/drill.mjs 5     starts a copy of Errand on port 3001 with the inspector open on 127.0.0.1:9229,
 //                              so the VS Code debugger can attach to it. Press Ctrl+C to stop it.
+//   node tools/drill.mjs 6     starts a copy of Errand on port 3001 that signs in with the local provider
+//                              (start it first: docker compose --profile auth up -d). Press Ctrl+C to stop it.
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 
 // Drills that start a broken copy of Errand, and the port each one uses.
-const PORTS = { 1: 3001, 4: 3001, 5: 3001 };
+const PORTS = { 1: 3001, 4: 3001, 5: 3001, 6: 3001 };
 // Drills that also need their own practice API, and its port.
 const OWN_API = { 4: 4011 };
 // Drills whose copy starts with the inspector open, for the debugger.
 const INSPECT = { 5: '127.0.0.1:9229' };
+// Drills that sign in with the local identity provider, which must be running.
+const PROVIDER = { 6: true };
 // Drills that run a test file.
 const TEST_FILES = { 3: 'drill-3/generate-modes.check.js' };
 
@@ -59,6 +63,18 @@ if (number in TEST_FILES) {
       },
     }));
     console.log(`Drill ${number}: its own practice API runs on http://127.0.0.1:${apiPort} (delivery log: http://127.0.0.1:${apiPort}/deliveries).`);
+  }
+  if (number in PROVIDER) {
+    env.OIDC_ISSUER ??= 'http://localhost:8080/errand';
+    env.OIDC_CLIENT_ID ??= 'errand';
+    // The provider must send the browser back to the copy, on its own port.
+    env.OIDC_REDIRECT_URI = `http://127.0.0.1:${port}/auth/provider/callback`;
+    const alive = await fetch(new URL('/isalive', env.OIDC_ISSUER), { signal: AbortSignal.timeout(3000) }).then((r) => r.ok, () => false);
+    if (!alive) {
+      console.error(`FAILED: the provider does not answer at ${new URL('/isalive', env.OIDC_ISSUER).href}. Start it: docker compose --profile auth up -d`);
+      process.exit(1);
+    }
+    console.log(`Drill ${number}: the provider is ${env.OIDC_ISSUER}. Its log: docker compose logs provider`);
   }
   console.log(`Drill ${number}: Errand with one fault starts on http://127.0.0.1:${port}. Its code is in ${folder}/. Press Ctrl+C to stop.`);
   if (number in INSPECT) {
