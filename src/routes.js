@@ -10,7 +10,7 @@ import { signedIn } from './auth/current-user.js';
 export function registerRoutes(router) {
   // TODO(auth): wrap every task, generation and profile route in signedIn(...), for example
   //   router.add('GET', '/tasks', signedIn(tasks.list));
-  // Leave four open: GET / (it shows the sign-in page), the three /auth routes and the webhook.
+  // Leave five open: GET / (it shows the sign-in page), the three /auth routes and the webhook.
   void signedIn;
   router.add('GET', '/', tasks.listPage);
   router.add('GET', '/tasks', tasks.list);
