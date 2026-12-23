@@ -6,8 +6,9 @@
 //   node tools/restore.mjs 3    the end of challenge 3: everything in 2, plus the fake model API and its tests
 // Read the answers after you have tried the challenge yourself. If you use a restore, say so.
 //
-// The answers are in restore/challenge-<n>/, laid out like the project. A restore to n copies the
-// answers of challenges 1 to n, in that order. Files that a restore replaces are copied to
+// The answers are in restore/challenge-<n>/, laid out like the project, each file with .answer added to its
+// name so that no test runner runs it. A restore to n copies the answers of challenges 1 to n, in that order,
+// without the .answer ending. Files that a restore replaces are copied to
 // restore-backup/<time>/ first. Your results.md files and your fault write-ups are never touched.
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -82,7 +83,8 @@ if (answerDirs.length > 0) {
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   const saved = new Set();
   for (const folder of answerDirs) {
-    for (const file of filesIn(folder)) {
+    for (const stored of filesIn(folder)) {
+      const file = stored.replace(/\.answer$/, '');
       if (existsSync(file) && !saved.has(file)) {
         // The .bak ending keeps node --test from running a saved test file.
         const backup = join('restore-backup', stamp, `${file}.bak`);
@@ -91,7 +93,7 @@ if (answerDirs.length > 0) {
         saved.add(file);
       }
       mkdirSync(dirname(file), { recursive: true });
-      copyFileSync(join(folder, file), file);
+      copyFileSync(join(folder, stored), file);
       console.log(`restored ${file}`);
     }
   }
