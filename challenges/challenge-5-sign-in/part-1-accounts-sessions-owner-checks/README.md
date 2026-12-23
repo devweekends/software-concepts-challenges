@@ -12,7 +12,7 @@ If your copy was made before this challenge was added (the `template` remote is 
 
 ```
 git fetch template
-git checkout template/main -- challenges/challenge-5-sign-in drill-5 src/auth src/controllers/auth.js src/controllers/generations.js src/controllers/profile.js src/services/auth.js src/services/limits.js src/services/profile.js src/repositories/sessions.js src/repositories/usage.js src/repositories/users.js src/views/sign-in.js src/routes.js tools/drill.mjs tools/restore.mjs restore .env.example
+git checkout template/challenge-5 -- challenges/challenge-5-sign-in drill-5 src/auth src/controllers/auth.js src/controllers/generations.js src/controllers/profile.js src/services/auth.js src/services/limits.js src/services/profile.js src/repositories/sessions.js src/repositories/usage.js src/repositories/users.js src/views/sign-in.js src/routes.js tools/drill.mjs tools/restore.mjs restore .env.example
 git commit -m "Add the files of challenge 5"
 ```
 

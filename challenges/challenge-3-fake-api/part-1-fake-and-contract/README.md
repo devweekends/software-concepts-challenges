@@ -10,7 +10,7 @@ If your copy was made before this challenge was added, run this in your copy (th
 
 ```
 git fetch template
-git checkout template/main -- challenges/challenge-3-fake-api fake contracts drill-3 tools/contract-check.mjs tools/drill.mjs tools/restore.mjs tools/start-challenge.mjs restore src/practice-client.js
+git checkout template/challenge-3 -- challenges/challenge-3-fake-api fake contracts drill-3 tools/contract-check.mjs tools/drill.mjs tools/restore.mjs tools/start-challenge.mjs restore src/practice-client.js
 git commit -m "Add the files of challenge 3"
 ```
 

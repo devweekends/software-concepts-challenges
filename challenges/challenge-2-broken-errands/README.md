@@ -18,11 +18,11 @@ If you copied the template before this challenge was added, your copy does not h
 ```
 git remote add template https://github.com/devweekends/software-concepts-challenges.git
 git fetch template
-git checkout template/main -- challenges/challenge-2-broken-errands tools/fault.mjs tools/faults tools/restore.mjs restore .vscode src/log.js package.json
+git checkout template/challenge-2 -- challenges/challenge-2-broken-errands tools/fault.mjs tools/faults tools/restore.mjs restore .vscode src/log.js package.json
 git commit -m "Add the files of challenge 2"
 ```
 
-If the first command says `remote template already exists`, skip it. The third command also brings `restore/`, the answers to finished challenges (see "If you are stuck" below), and a newer `package.json` whose `npm test` runs only the tests in `test/`, `tools/` and `practice-api/test/`.
+If the first command says `remote template already exists`, skip it. Each challenge has its own branch in the template (`challenge-2`, `challenge-3`, and so on) that holds the files as they should be at that challenge, so a later challenge never brings you files you are not ready for. The third command also brings `restore/`, the answers to finished challenges (see "If you are stuck" below), and a newer `package.json` whose `npm test` runs only the tests in `test/`, `tools/` and `practice-api/test/`.
 
 ## 101: words you need
 

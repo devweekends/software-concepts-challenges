@@ -10,7 +10,7 @@ If your copy was made before this challenge was added (the `template` remote is 
 
 ```
 git fetch template
-git checkout template/main -- challenges/challenge-4-async-and-webhook drill-4 practice-api docker-compose.yml src/backoff.js src/webhooks src/services/generations.js src/controllers/generations.js src/repositories/generations.js src/repositories/deliveries.js src/routes.js src/practice-client.js tools/drill.mjs tools/restore.mjs tools/start-challenge.mjs restore package.json
+git checkout template/challenge-4 -- challenges/challenge-4-async-and-webhook drill-4 practice-api docker-compose.yml src/backoff.js src/webhooks src/services/generations.js src/controllers/generations.js src/repositories/generations.js src/repositories/deliveries.js src/routes.js src/practice-client.js tools/drill.mjs tools/restore.mjs tools/start-challenge.mjs restore package.json
 git commit -m "Add the files of challenge 4"
 ```
 
