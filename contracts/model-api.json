@@ -1,0 +1,29 @@
+{
+  "about": "What Errand needs from the model API. tools/contract-check.mjs sends each request and compares the answer with it. It checks the shape of each answer (status, field names, field types), not its words.",
+  "checks": [
+    {
+      "name": "generate answers with an id, the text and the credits",
+      "request": { "method": "POST", "path": "/v1/generate", "key": true, "body": { "prompt": "contract check" } },
+      "status": 200,
+      "fields": { "id": "string", "text": "string", "creditsCharged": "number", "creditsRemaining": "number" }
+    },
+    {
+      "name": "a call with no key is refused, with an error text",
+      "request": { "method": "POST", "path": "/v1/generate", "key": false, "body": { "prompt": "contract check" } },
+      "status": 401,
+      "fields": { "error": "string" }
+    },
+    {
+      "name": "an empty prompt is refused, with an error text",
+      "request": { "method": "POST", "path": "/v1/generate", "key": true, "body": { "prompt": "" } },
+      "status": 400,
+      "fields": { "error": "string" }
+    },
+    {
+      "name": "version names the API and its version",
+      "request": { "method": "GET", "path": "/version", "key": false },
+      "status": 200,
+      "fields": { "name": "string", "version": "string" }
+    }
+  ]
+}
