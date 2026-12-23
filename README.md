@@ -42,6 +42,7 @@ Use `127.0.0.1` everywhere, not `localhost`, so every command and every page use
 | 3 | `challenges/challenge-3-fake-api` | 1 fake and contract | Build a fake of the practice model API, run Errand's tests against it in seconds, write two tests with node:test's own doubles, and keep the fake honest with a contract check |
 | 4 | `challenges/challenge-4-async-and-webhook` | 1 accept, verify, retry | Make Generate answer 202 at once, finish from a signed webhook checked on its raw bytes, ignore a repeated delivery, record usage, and retry a 429 with backoff and jitter |
 | 5 | `challenges/challenge-5-sign-in` | 1 accounts, sessions, owner checks | Store passwords as salted scrypt hashes, keep a server session behind an `HttpOnly` `SameSite` cookie with a new id at every sign-in, check the owner of every task, and stop Generate at 200 credits a day |
+| 6 | `challenges/challenge-6-sign-in-with` | 1 provider, state, PKCE | Add "Sign in with" a local identity provider through a maintained library, with `state`, `nonce` and PKCE, map the provider's `sub` to an Errand user, keep the tokens on the server and refresh them with rotation |
 
 More challenges are added as the course goes on. Errand grows with them: a log, fakes, a background worker, sign-in, search.
 
@@ -111,9 +112,10 @@ node tools/restore.mjs 0
 | Port | What | Set in |
 |---|---|---|
 | 3000 | Errand | `PORT` in `.env` |
-| 3001 | Errand with a fault, for the drills in challenges 1, 4 and 5 | `tools/drill.mjs` |
+| 3001 | Errand with a fault, for the drills in challenges 1, 4, 5 and 6 | `tools/drill.mjs` |
 | 9229 | The Node inspector, for the debugger (`node --inspect`, and drill 5's copy) | `tools/drill.mjs` |
 | 4010 | The practice model API | `docker-compose.yml` |
+| 8080 | The local identity provider of challenge 6 (only with `docker compose --profile auth up -d`), reached as `localhost` | `docker-compose.yml` |
 | 5432 | Postgres, on your computer only (`127.0.0.1`) | `ERRAND_DB_PORT` in `.env` |
 
 If another program already uses 5432 (for example another Postgres), set `ERRAND_DB_PORT` to another number, such as 5433, **and** write the same number in `DATABASE_URL`. Both lines are in `.env`. If port 3000 is busy, change `PORT` the same way.
