@@ -6,6 +6,7 @@
 //   node tools/restore.mjs 3    the end of challenge 3: everything in 2, plus the fake model API and its tests
 //   node tools/restore.mjs 4    the end of challenge 4: everything in 3, plus Generate in the background and the webhook
 //   node tools/restore.mjs 5    the end of challenge 5: everything in 4, plus sign-in, sessions, owner checks and the limit
+//   node tools/restore.mjs 6    the end of challenge 6: everything in 5, plus "Sign in with" the local provider
 // Read the answers after you have tried the challenge yourself. If you use a restore, say so.
 //
 // The answers are in restore/challenge-<n>/, laid out like the project, each file with .answer added to its
@@ -16,7 +17,7 @@ import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 
-const LAST = 5;
+const LAST = 6;
 const WHAT = {
   0: 'end of challenge 0: .env, .gitignore, the hook, Docker, migration 001',
   1: 'end of challenge 1: the above, plus priority through every layer',
@@ -24,6 +25,7 @@ const WHAT = {
   3: 'end of challenge 3: the above, plus the fake model API and tests that use it',
   4: 'end of challenge 4: the above, plus Generate in the background, the webhook and retries',
   5: 'end of challenge 5: the above, plus sign-up, sign-in, sessions, owner checks and the daily credit limit',
+  6: 'end of challenge 6: the above, plus "Sign in with" the local provider: state, nonce, PKCE and token refresh',
 };
 
 const target = process.argv[2];
@@ -103,5 +105,13 @@ if (answerDirs.length > 0) {
   }
   if (saved.size > 0) console.log(`your own versions are saved in restore-backup/${stamp}/`);
   run(process.execPath, ['tools/migrate.mjs']);
+}
+// Challenge 6 needs the openid-client package, the provider (a Compose profile) and three settings.
+// A restore never edits your .env and never installs anything, so it says what is missing.
+if (last >= 6) {
+  if (!existsSync('node_modules/openid-client')) console.log('NOTE: the openid-client package is missing. Run: npm install');
+  const env = existsSync('.env') ? readFileSync('.env', 'utf8') : '';
+  if (!/^OIDC_ISSUER=/m.test(env)) console.log('NOTE: your .env has no OIDC_ lines. Copy the three OIDC_ lines from .env.example into .env.');
+  console.log('NOTE: the provider starts only with its profile: docker compose --profile auth up -d');
 }
 console.log(`restore ${target} done`);
