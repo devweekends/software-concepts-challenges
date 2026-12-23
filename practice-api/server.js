@@ -59,6 +59,7 @@ export function createPracticeServer(options = {}) {
   const log = options.log ?? (() => {});
   let duplicateDeliveries = false;   // when true, every delivery that succeeds is sent a second time
   let forced429 = 0;                 // the next N calls answer 429, as if the quota had run out
+  let forcedRetryAfter = null;       // the Retry-After those forced 429s send (default 5 seconds)
   let nextJob = 1;
   /** @type {Map<string, object>} */
   const jobs = new Map();
@@ -133,9 +134,11 @@ export function createPracticeServer(options = {}) {
 
     refreshQuota();
     if (forced429 > 0 || credits < COST_PER_CALL) {
-      if (forced429 > 0) forced429--;
+      // A 429 asked for with /admin/next-429 says to wait 5 seconds; a real one waits for the daily reset.
+      const forced = forced429 > 0;
+      if (forced) forced429--;
       // A 429 is not stored against the key, so a retry with the same key can succeed after the reset.
-      const wait = options.retryAfterSeconds ?? secondsUntilReset();
+      const wait = forced ? (forcedRetryAfter ?? options.retryAfterSeconds ?? 5) : (options.retryAfterSeconds ?? secondsUntilReset());
       return send(res, 429, { error: 'no credits left today', creditsRemaining: credits, retryAfterSeconds: wait }, { 'Retry-After': String(wait) });
     }
 
@@ -204,8 +207,10 @@ export function createPracticeServer(options = {}) {
     if (reference !== undefined && (typeof reference !== 'string' || reference.length > 100)) return send(res, 400, { error: 'reference must be text of at most 100 characters' });
     refreshQuota();
     if (forced429 > 0 || credits < COST_PER_CALL) {
-      if (forced429 > 0) forced429--;
-      const wait = options.retryAfterSeconds ?? secondsUntilReset();
+      // A 429 asked for with /admin/next-429 says to wait 5 seconds; a real one waits for the daily reset.
+      const forced = forced429 > 0;
+      if (forced) forced429--;
+      const wait = forced ? (forcedRetryAfter ?? options.retryAfterSeconds ?? 5) : (options.retryAfterSeconds ?? secondsUntilReset());
       log('job refused: 429');
       return send(res, 429, { error: 'no credits left today', creditsRemaining: credits, retryAfterSeconds: wait }, { 'Retry-After': String(wait) });
     }
@@ -276,7 +281,8 @@ export function createPracticeServer(options = {}) {
         if (keyError) return send(res, 401, { error: keyError });
         const body = await readJson(req);
         forced429 = body.ok && Number.isInteger(body.value?.count) ? body.value.count : 1;
-        return send(res, 200, { next429: forced429 });
+        forcedRetryAfter = body.ok && Number.isInteger(body.value?.retryAfterSeconds) ? body.value.retryAfterSeconds : null;
+        return send(res, 200, { next429: forced429, retryAfterSeconds: forcedRetryAfter ?? options.retryAfterSeconds ?? 5 });
       }
       return send(res, 404, { error: 'not found' });
     } catch (err) {

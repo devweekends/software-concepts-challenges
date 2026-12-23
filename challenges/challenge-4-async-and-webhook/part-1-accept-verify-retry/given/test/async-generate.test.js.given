@@ -129,6 +129,16 @@ test('a delivery sent twice is handled once', async () => {
   }
 });
 
+test('a 429 that asks for a long wait fails the generation at once, and says when to try again', async () => {
+  await admin('/admin/next-429', { count: 1, retryAfterSeconds: 7200 });
+  const started = Date.now();
+  const { statusUrl } = await (await press()).json();
+  const status = await waitUntilFinished(statusUrl);
+  assert.equal(status.status, 'failed');
+  assert.match(status.error, /try again in 7200 seconds/);
+  assert.ok(Date.now() - started < 5000, 'Errand should not wait two hours inside one timer');
+});
+
 test('a 429 is retried after Retry-After, and the generation still finishes', async () => {
   await admin('/admin/next-429', { count: 1 });
   const started = Date.now();

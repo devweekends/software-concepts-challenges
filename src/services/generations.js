@@ -9,6 +9,8 @@ import { nextDelayMs } from '../backoff.js';
 import { log } from '../log.js';
 
 const MAX_TRIES = 4;
+// The longest wait before a retry that Errand accepts. A longer Retry-After fails the generation.
+const MAX_WAIT_MS = 60000;
 const BACKOFF = { baseMs: 500, capMs: 8000 };
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -31,9 +33,10 @@ async function sendJob(generationId, ownerId, prompt) {
   //   accepted: generations.markSent(generationId, result.jobId), then generations.addUsage(ownerId,
   //     generationId, result.creditsCharged), and stop.
   //   a 429 that is not the last try: wait nextDelayMs(attempt, { ...BACKOFF, retryAfterSeconds:
-  //     result.retryAfterSeconds }, Math.random), then try again.
+  //     result.retryAfterSeconds }, Math.random), then try again. If that wait is longer than
+  //     MAX_WAIT_MS, do not wait: markFailed with a message that says when to try again, and stop.
   //   anything else, or the last try: generations.markFailed(generationId, result.error), and stop.
-  void practiceClient; void nextDelayMs; void sleep; void MAX_TRIES; void BACKOFF;
+  void practiceClient; void nextDelayMs; void sleep; void MAX_TRIES; void MAX_WAIT_MS; void BACKOFF;
   await generations.markFailed(generationId, 'sendJob is not written yet');
 }
 
