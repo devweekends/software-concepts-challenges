@@ -25,7 +25,7 @@ Goal: when the screen says "Something went wrong", find out what each of the thr
 
 ## Steps
 
-Each place to change has a comment that starts with `TODO(logs)`. Run the commands in PowerShell, in your copy. macOS and Linux notes are in the last column.
+Each place to change has a comment that starts with `TODO(logs)`. If you copied the template before challenge 2, your own files do not have those comments: the table names each place. Run the commands in PowerShell, in your copy. macOS and Linux notes are in the last column.
 
 | # | Do this | What you should see | Notes |
 |---|---|---|---|

@@ -97,6 +97,8 @@ function makeCopy(n) {
   const dir = ctx.dir(n);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
+  // The copies are scratch work: this file keeps the whole .faults folder out of Git.
+  writeFileSync(join(FAULTS_DIR, '.gitignore'), '*\n');
   cpSync(join(ROOT, 'tools', 'faults', 'base'), dir, { recursive: true });
   const env = readFileSync(join(ROOT, '.env'), 'utf8').replace(/^PORT=.*$/m, `PORT=${FAULT_PORT}`);
   writeFileSync(join(dir, '.env'), /^PORT=/m.test(env) ? env : `${env.trimEnd()}\nPORT=${FAULT_PORT}\n`);
