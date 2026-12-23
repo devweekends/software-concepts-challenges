@@ -66,7 +66,7 @@ Each place to change in the new files has a comment that starts with `TODO(auth)
 | 2 | `node --env-file=.env --test test/auth.test.js` | Seventeen tests, all failing. The first says `500 !== 201`: sign-up cannot hash a password yet |
 | 3 | [src/auth/passwords.js](../../../src/auth/passwords.js): `hashPassword` and `verifyPassword` with `scrypt`, a new salt each time, and `timingSafeEqual` (`TODO(auth)`) | 7 pass, 10 fail. The stored-hash and same-password tests pass |
 | 4 | [src/auth/sessions.js](../../../src/auth/sessions.js): the flags of `sessionCookie` and `clearedSessionCookie` (`TODO(auth)`) | 9 pass: the two cookie tests too |
-| 5 | [src/services/auth.js](../../../src/services/auth.js): end the old session in `signIn`, and the server session in `signOut` (`TODO(auth)`) | Still 9: the routes do not ask for a session yet, so an ended session still gets in. Step 7 changes that |
+| 5 | [src/services/auth.js](../../../src/services/auth.js): end the old session in `signIn`, and the server session in `signOut` (`TODO(auth)`) | Run the auth tests again. Before you look, guess: will more of them pass than after step 4? Write the count down |
 | 6 | [src/auth/authorize.js](../../../src/auth/authorize.js): the rules of code exercise 5.6 (`TODO(auth)`) | |
 | 7 | [src/routes.js](../../../src/routes.js): wrap every task, generation and profile route in `signedIn(...)` (`TODO(auth)`) | 14 pass, 3 fail. `curl.exe -s -i http://127.0.0.1:3000/tasks` answers `401` and `{"error":"sign in first"}` |
 | 8 | Load a task for `authorize` (code below): add `findByIdForAnyOwner` to `src/repositories/tasks.js` and `loadTask` to `src/services/tasks.js` | |
@@ -221,7 +221,18 @@ node tools/drill.mjs 5
 
 It starts a copy of Errand on port 3001, with the inspector open on `127.0.0.1:9229`. The copy is Errand at the end of this challenge, with one thing changed; its code is in `drill-5/src/`. The tool is the debugger: in VS Code, Run and Debug, "Attach to a program started with --inspect", and put your breakpoints in `drill-5/src/`.
 
-Make two accounts on the copy with `curl.exe` and throwaway passwords: one password that ends with a space (`"blue window garden "`), one that does not. Then sign in to each with exactly the password you made it with. One of the two cannot sign in. Write a hypothesis and a prediction before you look for the cause, then write it up in `drill-5.md` in this folder, from the challenge 2 template. Press Ctrl+C to stop the drill.
+A support ticket arrives: "Some people made an account a minute ago and cannot sign in. Others can." Here are four throwaway accounts from that day. Make the files, sign each one up, then sign each one in with the very same file (PowerShell; on macOS and Linux write the files with `printf` and loop with `for name in dana eli farah gus; do ...; done` and `curl`):
+
+```
+Set-Content dana.json '{"email":"dana@example.com","password":"blue window garden "}'
+Set-Content eli.json '{"email":"eli@example.com","password":"green paper kettle"}'
+Set-Content farah.json '{"email":"farah@example.com","password":"quiet river stone "}'
+Set-Content gus.json '{"email":"gus@example.com","password":"orange lamp market"}'
+foreach ($name in 'dana','eli','farah','gus') { curl.exe -s -w " HTTP %{http_code}\n" -X POST http://127.0.0.1:3001/auth/sign-up -H "Content-Type: application/json" --data "@$name.json" }
+foreach ($name in 'dana','eli','farah','gus') { curl.exe -s -w " HTTP %{http_code}\n" -X POST http://127.0.0.1:3001/auth/sign-in -H "Content-Type: application/json" --data "@$name.json" }
+```
+
+If you run it a second time, sign-up answers 409 (the addresses are taken): change the addresses. Write a hypothesis and a prediction before you look for the cause, then write it up in `drill-5.md` in this folder, from the challenge 2 template. Press Ctrl+C to stop the drill.
 
 Your support during the drill is three questions only, the ones a mentor would ask: what do you see, what do you think, what will you check?
 
