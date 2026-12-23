@@ -14,7 +14,7 @@ git checkout template/main -- challenges/challenge-3-fake-api fake contracts dri
 git commit -m "Add the files of challenge 3"
 ```
 
-`src/practice-client.js` gains one line at the end (`export const practiceClient = { generate };`) and nothing else changes in it.
+`src/practice-client.js` gains `export const practiceClient = { ... }` at the end, an object that holds the client's functions, and nothing you wrote in it changes.
 
 ## Start the challenge
 
@@ -50,7 +50,7 @@ It copies the two test files of this challenge into `test/` (they wait in `given
 
 ## Steps
 
-Run these in PowerShell in your copy, with Docker running. They are the same on macOS and Linux, except step 1 (`time npm test` there).
+Run these in PowerShell in your copy, with Docker running. They are the same on macOS and Linux, except step 1 (`time node --env-file=.env --test test/generate.test.js` there).
 
 | # | Do this | What you should see |
 |---|---|---|
@@ -60,7 +60,7 @@ Run these in PowerShell in your copy, with Docker running. They are the same on 
 | 4 | `node fake/model-api.js`, then in a second terminal `node tools/contract-check.mjs http://127.0.0.1:4020 pk_fake_key_for_tests` | Four PASS lines and `RESULT: the API keeps the contract`. Stop the fake with Ctrl+C |
 | 5 | `node tools/contract-check.mjs` | The same check against the practice API in your `.env`. It takes up to 30 seconds and spends 40 credits |
 | 6 | In `test/generate.test.js`, start the fake in `before()` and point Errand at it: set `process.env.PRACTICE_API_URL` and `process.env.PRACTICE_API_KEY` to the fake's `url` and `key` before `startServer`. Reset the fake before each test | |
-| 7 | Run step 1 again | All twelve pass in about two seconds. Two tests need a change, because they were written from one real answer: make them check what Errand controls |
+| 7 | Run step 1 again | About two seconds, and no credits spent. Ten pass and two fail: they were written from one real answer. Change those two so they check what Errand controls |
 | 8 | Add two tests that use the modes: a 429 from the API reaches the page as a 429 with `Retry-After`, and a 500 becomes a 502 | |
 | 9 | `src/services/tasks.js`: follow the `TODO(seam)` comment, so the service calls `practiceClient.generate(...)` | |
 | 10 | Write the two tests in `test/generate-unit.test.js` with `t.mock.method` and `t.mock.fn`, then delete each `{ todo: ... }` | `pass 2` |
