@@ -38,6 +38,7 @@ Use `127.0.0.1` everywhere, not `localhost`, so every command and every page use
 |---|---|---|---|
 | 0 | `challenges/challenge-0-run-errand` | 1 start Errand, 2 keep secrets out | Start Errand with checks that name what is wrong, add a task, then stop a key from reaching Git |
 | 1 | `challenges/challenge-1-add-a-field` | 1 priority | Add a field through every layer with a numbered migration, prove with a test that nothing internal leaks, then find the line that leaked a password hash |
+| 2 | `challenges/challenge-2-broken-errands` | warm-up 1 debugger, warm-up 2 logs, 1 faults 1 to 5, 2 faults 6 to 10 | Practise the VS Code debugger and structured logs, then find ten everyday faults in ten broken copies of Errand, with a written hypothesis before each fix |
 
 More challenges are added as the course goes on. Errand grows with them: a log, fakes, a background worker, sign-in, search.
 
