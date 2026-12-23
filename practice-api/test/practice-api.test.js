@@ -96,10 +96,10 @@ test('a bad prompt gets 400', async () => {
   assert.deepEqual(await response.json(), { error: 'prompt must be non-empty text' });
 });
 
-test('the module 4 stubs say so', async () => {
-  const jobs = await call('/v1/jobs', { method: 'POST', body: {} });
-  assert.equal(jobs.status, 501);
+test('without a webhook address and secret, jobs answer 503 and say what is missing', async () => {
+  const jobs = await call('/v1/jobs', { method: 'POST', body: { prompt: 'x' } });
+  assert.equal(jobs.status, 503);
+  assert.match((await jobs.json()).error, /PRACTICE_WEBHOOK_URL/);
   const deliveries = await (await call('/deliveries', { key: null })).json();
   assert.deepEqual(deliveries.deliveries, []);
-  assert.match(deliveries.note, /module 4/);
 });

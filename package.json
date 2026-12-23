@@ -7,7 +7,7 @@
   },
   "scripts": {
     "start": "node src/server.js",
-    "test": "node --env-file=.env --test \"test/**/*.test.js\" \"tools/**/*.test.js\" \"practice-api/test/*.test.js\""
+    "test": "node --env-file=.env --test \"test/**/*.test.js\" \"tools/**/*.test.js\" \"practice-api/test/*.test.js\" \"practice-api/checks/*.check.js\""
   },
   "dependencies": {
     "pg": "^8.23.1"

@@ -3,10 +3,12 @@
 // It charges pretend credits, answers slowly, and says no in the ways a real service does.
 // No packages: only Node's own modules, so the Docker image stays small.
 import http from 'node:http';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
+// A failed webhook delivery is tried again this many seconds after the first try (Standard Webhooks and Stripe retry the same way, with longer waits).
+const RETRY_AFTER_SECONDS = [1, 5, 30];
 const COST_PER_CALL = 40;
 const MAX_BODY_BYTES = 64 * 1024;
 
@@ -33,6 +35,10 @@ const pick = (list) => list[Math.floor(Math.random() * list.length)];
  * @param {number} [options.minDelayMs]    Shortest answer time.
  * @param {number} [options.maxDelayMs]    Longest answer time.
  * @param {number} [options.retryAfterSeconds] Fixed Retry-After. Default: seconds until the daily reset.
+ * @param {string} [options.webhookUrl]    Where job results are sent (POST). Empty: no webhooks.
+ * @param {string} [options.webhookSecret] The secret both sides know. The signature is HMAC-SHA256 with it.
+ * @param {number[]} [options.retrySeconds] Seconds after the first try at which a failed delivery is tried again.
+ * @param {(line: string) => void} [options.log] Where the server writes one line per event.
  */
 export function createPracticeServer(options = {}) {
   const mode = options.mode ?? 'test';
@@ -47,6 +53,19 @@ export function createPracticeServer(options = {}) {
   /** @type {Map<string, {fingerprint: string, state: 'running'|'done', status?: number, body?: object}>} */
   const idempotency = new Map();
   let answerCount = 0;
+  const webhookUrl = options.webhookUrl ?? '';
+  const webhookSecret = options.webhookSecret ?? '';
+  const retrySeconds = options.retrySeconds ?? RETRY_AFTER_SECONDS;
+  const log = options.log ?? (() => {});
+  let duplicateDeliveries = false;   // when true, every delivery that succeeds is sent a second time
+  let forced429 = 0;                 // the next N calls answer 429, as if the quota had run out
+  let nextJob = 1;
+  /** @type {Map<string, object>} */
+  const jobs = new Map();
+  /** @type {object[]} */
+  const deliveries = [];
+  const timers = new Set();
+  const later = (ms, fn) => { const timer = setTimeout(() => { timers.delete(timer); fn(); }, ms); timers.add(timer); };
 
   // The quota comes back every day at 00:00 UTC.
   function refreshQuota() {
@@ -113,7 +132,8 @@ export function createPracticeServer(options = {}) {
     }
 
     refreshQuota();
-    if (credits < COST_PER_CALL) {
+    if (forced429 > 0 || credits < COST_PER_CALL) {
+      if (forced429 > 0) forced429--;
       // A 429 is not stored against the key, so a retry with the same key can succeed after the reset.
       const wait = options.retryAfterSeconds ?? secondsUntilReset();
       return send(res, 429, { error: 'no credits left today', creditsRemaining: credits, retryAfterSeconds: wait }, { 'Retry-After': String(wait) });
@@ -123,6 +143,7 @@ export function createPracticeServer(options = {}) {
     // A caller that stops waiting has still paid.
     credits -= COST_PER_CALL;
     const remainingAfterCharge = credits;
+    log(`generate charged ${COST_PER_CALL} credits, ${credits} left`);
     if (idemKey) idempotency.set(idemKey, { fingerprint, state: 'running' });
 
     const delay = minDelayMs + Math.floor(Math.random() * (maxDelayMs - minDelayMs + 1));
@@ -136,7 +157,72 @@ export function createPracticeServer(options = {}) {
       mode,
     };
     if (idemKey) idempotency.set(idemKey, { fingerprint, state: 'done', status: 200, body: answer });
+    log(`generate answered ${answer.id}${res.destroyed ? ' (the caller had already gone)' : ''}`);
     if (!res.destroyed) send(res, 200, answer);
+  }
+
+  // Signs and sends one delivery. The signed text is id.timestamp.body, as in Standard Webhooks.
+  async function deliver(delivery, body, attempt) {
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const signature = createHmac('sha256', webhookSecret).update(`${delivery.id}.${timestamp}.${body}`).digest('hex');
+    const entry = { deliveryId: delivery.id, jobId: delivery.jobId, attempt, at: new Date().toISOString(), status: null, error: null };
+    deliveries.push(entry);
+    try {
+      const response = await fetch(webhookUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'webhook-id': delivery.id, 'webhook-timestamp': timestamp, 'webhook-signature': `v1=${signature}` },
+        body,
+        signal: AbortSignal.timeout(10000),
+      });
+      entry.status = response.status;
+      await response.arrayBuffer().catch(() => {});
+    } catch (err) {
+      entry.error = err.cause?.code ?? err.message;
+    }
+    const ok = entry.status !== null && entry.status >= 200 && entry.status < 300;
+    log(`delivery ${delivery.id} attempt ${attempt}: ${entry.status ?? entry.error}`);
+    if (!ok && attempt <= retrySeconds.length) {
+      const wait = retrySeconds[attempt - 1] - (attempt > 1 ? retrySeconds[attempt - 2] : 0);
+      later(wait * 1000, () => deliver(delivery, body, attempt + 1));
+    } else if (ok && duplicateDeliveries && !delivery.duplicated) {
+      delivery.duplicated = true;
+      later(200, () => deliver(delivery, body, attempt + 1));
+    }
+  }
+
+  async function startJob(req, res) {
+    const keyError = checkKey(req);
+    if (keyError) return send(res, 401, { error: keyError });
+    if (!webhookUrl || !webhookSecret) return send(res, 503, { error: 'jobs need PRACTICE_WEBHOOK_URL and PRACTICE_WEBHOOK_SECRET' });
+    const body = await readJson(req);
+    if (!body.ok) return send(res, 400, { error: body.error });
+    const prompt = body.value?.prompt;
+    if (typeof prompt !== 'string' || prompt.trim() === '') return send(res, 400, { error: 'prompt must be non-empty text' });
+    // The caller's own name for this job, sent back in the webhook, so the caller can match the result
+    // even when the webhook arrives before the caller has saved the job id.
+    const reference = body.value?.reference;
+    if (reference !== undefined && (typeof reference !== 'string' || reference.length > 100)) return send(res, 400, { error: 'reference must be text of at most 100 characters' });
+    refreshQuota();
+    if (forced429 > 0 || credits < COST_PER_CALL) {
+      if (forced429 > 0) forced429--;
+      const wait = options.retryAfterSeconds ?? secondsUntilReset();
+      log('job refused: 429');
+      return send(res, 429, { error: 'no credits left today', creditsRemaining: credits, retryAfterSeconds: wait }, { 'Retry-After': String(wait) });
+    }
+    credits -= COST_PER_CALL;
+    const job = { id: `job_${nextJob++}`, status: 'queued', creditsCharged: COST_PER_CALL, creditsRemaining: credits };
+    jobs.set(job.id, job);
+    log(`job ${job.id} accepted, charged ${COST_PER_CALL} credits, ${credits} left`);
+    const delay = minDelayMs + Math.floor(Math.random() * (maxDelayMs - minDelayMs + 1));
+    later(delay, () => {
+      job.status = 'done';
+      job.text = makeAnswer(prompt);
+      log(`job ${job.id} done`);
+      const event = { type: 'job.completed', jobId: job.id, reference: reference ?? null, text: job.text, creditsCharged: job.creditsCharged, creditsRemaining: job.creditsRemaining };
+      // Pretty-printed, as Stripe sends its events: the receiver must check these exact bytes.
+      deliver({ id: `msg_${randomBytes(6).toString('hex')}`, jobId: job.id }, JSON.stringify(event, null, 2), 1);
+    });
+    send(res, 202, { jobId: job.id, status: job.status, creditsCharged: job.creditsCharged, creditsRemaining: job.creditsRemaining });
   }
 
   const server = http.createServer(async (req, res) => {
@@ -167,12 +253,28 @@ export function createPracticeServer(options = {}) {
         creditsDay = dayNumber(Date.now());
         return send(res, 200, { creditsRemaining: credits, quota });
       }
-      // Stubs. Module 4 builds the real behaviour.
-      if (route === 'POST /v1/jobs') {
-        return send(res, 501, { error: 'not built yet: background jobs and signed webhooks arrive in module 4' });
+      if (route === 'POST /v1/jobs') return await startJob(req, res);
+      if (req.method === 'GET' && url.pathname.startsWith('/v1/jobs/')) {
+        const keyError = checkKey(req);
+        if (keyError) return send(res, 401, { error: keyError });
+        const job = jobs.get(url.pathname.slice('/v1/jobs/'.length));
+        return job ? send(res, 200, job) : send(res, 404, { error: 'no such job' });
       }
-      if (route === 'GET /deliveries') {
-        return send(res, 200, { deliveries: [], note: 'stub: the delivery log arrives in module 4' });
+      // Every delivery try, newest last: which delivery, which try, when, and what the receiver answered.
+      if (route === 'GET /deliveries') return send(res, 200, { deliveries });
+      if (route === 'POST /admin/duplicate-deliveries') {
+        const keyError = checkKey(req);
+        if (keyError) return send(res, 401, { error: keyError });
+        const body = await readJson(req);
+        duplicateDeliveries = body.ok && body.value?.on === true;
+        return send(res, 200, { duplicateDeliveries });
+      }
+      if (route === 'POST /admin/next-429') {
+        const keyError = checkKey(req);
+        if (keyError) return send(res, 401, { error: keyError });
+        const body = await readJson(req);
+        forced429 = body.ok && Number.isInteger(body.value?.count) ? body.value.count : 1;
+        return send(res, 200, { next429: forced429 });
       }
       return send(res, 404, { error: 'not found' });
     } catch (err) {
@@ -181,7 +283,13 @@ export function createPracticeServer(options = {}) {
     }
   });
 
-  return { server, answerCount: () => answerCount };
+  return {
+    server,
+    answerCount: () => answerCount,
+    deliveries: () => deliveries,
+    // Stops the timers of jobs and retries, so a test can end cleanly.
+    stopTimers: () => { for (const timer of timers) clearTimeout(timer); timers.clear(); },
+  };
 }
 
 // Run it directly: node server.js
@@ -196,6 +304,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     minDelayMs: Number(process.env.PRACTICE_MIN_DELAY_MS ?? 2000),
     maxDelayMs: Number(process.env.PRACTICE_MAX_DELAY_MS ?? 30000),
     retryAfterSeconds: process.env.PRACTICE_RETRY_AFTER_SECONDS ? Number(process.env.PRACTICE_RETRY_AFTER_SECONDS) : undefined,
+    webhookUrl: process.env.PRACTICE_WEBHOOK_URL ?? '',
+    webhookSecret: process.env.PRACTICE_WEBHOOK_SECRET ?? '',
+    log: (line) => console.log(`${new Date().toISOString()} ${line}`),
   });
   // Docker stops a container with SIGTERM. Without this line, Node as process 1 would ignore it.
   process.on('SIGTERM', () => process.exit(0));
