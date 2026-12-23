@@ -41,6 +41,7 @@ Use `127.0.0.1` everywhere, not `localhost`, so every command and every page use
 | 2 | `challenges/challenge-2-broken-errands` | warm-up 1 debugger, warm-up 2 logs, 1 faults 1 to 5, 2 faults 6 to 10 | Practise the VS Code debugger and structured logs, then find ten everyday faults in ten broken copies of Errand, with a written hypothesis before each fix |
 | 3 | `challenges/challenge-3-fake-api` | 1 fake and contract | Build a fake of the practice model API, run Errand's tests against it in seconds, write two tests with node:test's own doubles, and keep the fake honest with a contract check |
 | 4 | `challenges/challenge-4-async-and-webhook` | 1 accept, verify, retry | Make Generate answer 202 at once, finish from a signed webhook checked on its raw bytes, ignore a repeated delivery, record usage, and retry a 429 with backoff and jitter |
+| 5 | `challenges/challenge-5-sign-in` | 1 accounts, sessions, owner checks | Store passwords as salted scrypt hashes, keep a server session behind an `HttpOnly` `SameSite` cookie with a new id at every sign-in, check the owner of every task, and stop Generate at 200 credits a day |
 
 More challenges are added as the course goes on. Errand grows with them: a log, fakes, a background worker, sign-in, search.
 
@@ -110,7 +111,8 @@ node tools/restore.mjs 0
 | Port | What | Set in |
 |---|---|---|
 | 3000 | Errand | `PORT` in `.env` |
-| 3001 | Errand with a fault, for the drill in challenge 1 | `tools/drill.mjs` |
+| 3001 | Errand with a fault, for the drills in challenges 1, 4 and 5 | `tools/drill.mjs` |
+| 9229 | The Node inspector, for the debugger (`node --inspect`, and drill 5's copy) | `tools/drill.mjs` |
 | 4010 | The practice model API | `docker-compose.yml` |
 | 5432 | Postgres, on your computer only (`127.0.0.1`) | `ERRAND_DB_PORT` in `.env` |
 
