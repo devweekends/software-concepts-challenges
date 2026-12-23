@@ -31,3 +31,8 @@ export async function generate(prompt) {
   const retryAfter = Number(response.headers.get('retry-after'));
   return { ok: false, status: response.status, error: body.error ?? `status ${response.status}`, retryAfterSeconds: Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : null };
 }
+
+// The client as an object. Code that calls practiceClient.generate(...) can be given a test double:
+// node:test's mock.method(practiceClient, 'generate', ...) swaps the function for one test.
+// (A test cannot swap an imported function itself: an ES module's exports are read-only.)
+export const practiceClient = { generate };

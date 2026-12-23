@@ -2,6 +2,8 @@
 // Service: the rules. It knows nothing about HTTP and nothing about SQL.
 import * as tasks from '../repositories/tasks.js';
 import { dueAtFromText, dayNumber } from '../shapes/task-model.js';
+// TODO(seam): import { practiceClient } instead, and call practiceClient.generate(...) below,
+// so a test can swap the client with mock.method (challenge 3).
 import { generate as askPracticeApi } from '../practice-client.js';
 
 /**
