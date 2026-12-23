@@ -210,7 +210,9 @@ export function createPracticeServer(options = {}) {
       return send(res, 429, { error: 'no credits left today', creditsRemaining: credits, retryAfterSeconds: wait }, { 'Retry-After': String(wait) });
     }
     credits -= COST_PER_CALL;
-    const job = { id: `job_${nextJob++}`, status: 'queued', creditsCharged: COST_PER_CALL, creditsRemaining: credits };
+    // A random id, so ids never repeat, even after the server restarts.
+    nextJob++;
+    const job = { id: `job_${randomBytes(6).toString('hex')}`, status: 'queued', creditsCharged: COST_PER_CALL, creditsRemaining: credits };
     jobs.set(job.id, job);
     log(`job ${job.id} accepted, charged ${COST_PER_CALL} credits, ${credits} left`);
     const delay = minDelayMs + Math.floor(Math.random() * (maxDelayMs - minDelayMs + 1));

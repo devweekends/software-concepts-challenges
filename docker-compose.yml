@@ -11,12 +11,19 @@ services:
       - errand-db:/var/lib/postgresql
   practice-api:
     build: ./practice-api
-    image: errand-practice-api:1
+    image: errand-practice-api:1.1
     environment:
       PRACTICE_TEST_KEY: ${PRACTICE_API_KEY}
       PRACTICE_MODE: ${PRACTICE_MODE:-test}
       PRACTICE_MIN_DELAY_MS: ${PRACTICE_MIN_DELAY_MS:-2000}
       PRACTICE_MAX_DELAY_MS: ${PRACTICE_MAX_DELAY_MS:-30000}
+      # Module 4: where job results go, and the secret that signs them. Errand runs on your computer,
+      # not in Docker, so the container reaches it by the name host.docker.internal.
+      PRACTICE_WEBHOOK_URL: ${PRACTICE_WEBHOOK_URL:-http://host.docker.internal:3000/webhooks/practice}
+      PRACTICE_WEBHOOK_SECRET: ${PRACTICE_WEBHOOK_SECRET:-}
+    extra_hosts:
+      # Docker Desktop knows this name already; on Linux this line adds it.
+      - "host.docker.internal:host-gateway"
     ports:
       - "127.0.0.1:4010:4010"
 volumes:
