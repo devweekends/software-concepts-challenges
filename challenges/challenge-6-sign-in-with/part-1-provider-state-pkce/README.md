@@ -12,12 +12,12 @@ If your copy was made before this challenge was added (the `template` remote is 
 
 ```
 git fetch template
-git checkout template/challenge-6 -- challenges/challenge-6-sign-in-with drill-6 provider docker-compose.yml package.json package-lock.json .env.example src/auth/provider.js src/services/provider-sign-in.js src/repositories/provider.js src/controllers/provider.js src/views/sign-in.js tools/drill.mjs tools/restore.mjs tools/decode-jwt.mjs restore
+git checkout template/challenge-6 -- challenges/challenge-6-sign-in-with drill-6 provider docker-compose.yml package.json package-lock.json .env.example src/auth/provider.js src/services/provider-sign-in.js src/repositories/provider.js src/controllers/provider.js tools/drill.mjs tools/restore.mjs tools/decode-jwt.mjs restore
 npm install
 git commit -m "Add the files of challenge 6"
 ```
 
-`src/routes.js` is not in the list: you add two lines to it yourself in step 4. If you changed `docker-compose.yml` or `src/views/sign-in.js` yourself, compare with `git diff HEAD~1` after the commit.
+`src/routes.js` and `src/views/sign-in.js` are not in the list: you add a few lines to each yourself in step 4. If you changed `docker-compose.yml` yourself, compare with `git diff HEAD~1` after the commit.
 
 ## Install and start the provider
 
@@ -91,20 +91,20 @@ Each place to change in the new files has a comment that starts with `TODO(oauth
 | 1 | `db/migrations/007_provider_sign_in.sql`: add the unique index on `provider_identities (issuer, subject)` (`TODO(oauth)`). Then `node tools/migrate.mjs` | `applied 007_provider_sign_in.sql` |
 | 2 | `node --env-file=.env --test test/provider-sign-in.test.js` | Nine tests, all failing. Most say `start answered 404`: the routes are not there yet |
 | 3 | Read `src/repositories/provider.js` and `src/controllers/provider.js` (provided) | |
-| 4 | [src/routes.js](../../../src/routes.js): add the two routes (code below) | 3 pass, 6 fail. One failure is `200 !== 400` in "the provider refuses to swap a code without the PKCE verifier": with no challenge in the address, a stolen code works |
+| 4 | [src/routes.js](../../../src/routes.js): add the two routes, and [src/views/sign-in.js](../../../src/views/sign-in.js): add the link (code below) | 3 pass, 6 fail. One failure is `200 !== 400` in "the provider refuses to swap a code without the PKCE verifier": with no challenge in the address, a stolen code works |
 | 5 | [src/auth/provider.js](../../../src/auth/provider.js) `beginSignIn`: a nonce, a verifier, and three more parameters (`TODO(oauth)`) | 2 pass, 7 fail. That is progress: the provider now refuses Errand's own swap, `invalid_pkce: code_verifier is required when code_challenge is present`, because Errand does not send the verifier yet |
 | 6 | [src/auth/provider.js](../../../src/auth/provider.js) `finishSignIn`: send the verifier, check the nonce (`TODO(oauth)`) | 6 pass, 3 fail. You can sign in now (try the page). The state tests and the refresh test fail |
 | 7 | [src/services/provider-sign-in.js](../../../src/services/provider-sign-in.js) `finish`: the state check (`TODO(oauth)`) | 8 pass, 1 fail |
 | 8 | [src/services/provider-sign-in.js](../../../src/services/provider-sign-in.js) `freshAccessToken`: keep the rotated refresh token (`TODO(oauth)`) | All nine pass |
 | 9 | `npm test` | Every test passes; the nine new ones are part of the count. Without the provider running, eight of the nine are skipped with a message that says how to start it |
 | 10 | The page: `npm start`, open http://127.0.0.1:3000, sign out if you are signed in, and click "Sign in with the local provider" | The provider's page. Type a name (`nadia`) and press Sign-in: you are back on Errand, "Signed in as nadia@example.com" |
-| 11 | The addresses (below) | Six addresses, as in the table above |
+| 11 | The addresses (below) | Six addresses: Errand's sign-in page, then rows 1 to 4 and 6 of the table above. Row 5 is not there: Errand's server makes that call, not the browser |
 | 12 | Your ID token: `node tools/decode-jwt.mjs` | Its header (`"alg": "RS256"`) and claims: `iss`, `aud`, `sub`, `nonce`, `exp`, `email` |
 | 13 | A code without the verifier, by hand (below) | `400` with `"error" : "invalid_grant"` |
 | 14 | The drill (below) | |
 | 15 | `node --test challenges/challenge-6-sign-in-with/part-1-provider-state-pkce/verify.mjs` | Every check passes |
 
-### Step 4: the two routes
+### Step 4: the two routes and the link
 
 In `src/routes.js`, next to the other imports:
 
@@ -121,6 +121,15 @@ and after the three `/auth` routes:
 ```
 
 They are not wrapped in `signedIn(...)`: the person is not signed in yet. Both are plain browser visits (GET), so they answer with redirects and small pages, not JSON.
+
+In `src/views/sign-in.js`, put the link between the sign-in form and the "New here? Make an account" heading:
+
+```html
+<h2>Or sign in with another site</h2>
+<p><a id="sign-in-with-provider" href="/auth/provider/start">Sign in with the local provider</a></p>
+```
+
+It is a plain link, not a form or a script: the browser simply goes to Errand's start address, and Errand sends it on to the provider.
 
 ### Step 5 and 6: what the library does for you
 
@@ -194,4 +203,4 @@ Fill in [results.md](results.md).
 
 ## If you are stuck
 
-`node tools/restore.mjs 6` puts in a finished migration (and `008`, in case `007` ran before its index was written), `src/auth/provider.js`, `src/services/provider-sign-in.js`, the routes and the tests. It does not install packages or edit your `.env`: it says so if `openid-client` or the `OIDC_` lines are missing. Read the answers only after you have tried.
+`node tools/restore.mjs 6` puts in a finished migration (and `008`, in case `007` ran before its index was written), `src/auth/provider.js`, `src/services/provider-sign-in.js`, the routes, the link and the tests. It does not install packages or edit your `.env`: it says so if `openid-client` or the `OIDC_` lines are missing. Read the answers only after you have tried.
