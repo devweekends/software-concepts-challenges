@@ -16,7 +16,7 @@ git checkout template/challenge-5 -- challenges/challenge-5-sign-in drill-5 src/
 git commit -m "Add the files of challenge 5"
 ```
 
-`src/routes.js`, `src/repositories/users.js` and `src/services/profile.js` only gain lines; if you changed one yourself, compare with `git diff HEAD~1` after the commit. The files you edited in earlier challenges (`src/controllers/tasks.js`, `src/services/tasks.js`, `src/repositories/tasks.js`, `src/views/task-list.js` and the tests) are not in the list: you change them yourself in the steps below.
+`src/routes.js` and `src/repositories/users.js` gain lines, and `src/services/profile.js` changes one line; if you changed one yourself, compare with `git diff HEAD~1` after the commit. The files you edited in earlier challenges (`src/controllers/tasks.js`, `src/services/tasks.js`, `src/repositories/tasks.js`, `src/views/task-list.js` and the tests) are not in the list: you change them yourself in the steps below.
 
 ## Start the challenge
 
@@ -190,8 +190,8 @@ The finished versions are in `restore/challenge-5/test/` and next to them. Read 
 Make the two files once (throwaway passwords):
 
 ```
-Set-Content -NoNewline login.json '{"email":"amina@example.com","password":"orange kettle fence 42"}'
-Set-Content -NoNewline login-bilal.json '{"email":"bilal@example.com","password":"orange kettle fence 42"}'
+Set-Content login.json '{"email":"amina@example.com","password":"orange kettle fence 42"}'
+Set-Content login-bilal.json '{"email":"bilal@example.com","password":"orange kettle fence 42"}'
 ```
 
 (macOS and Linux: `printf '%s' '{"email":...}' > login.json`.) Then, with Errand running:
