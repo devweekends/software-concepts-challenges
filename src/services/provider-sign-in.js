@@ -100,7 +100,15 @@ async function userFor(issuer, subject, email) {
   if (known) return known;
   const made = await repo.insertUserWithoutPassword((email ?? `${subject}@users.invalid`).trim().toLowerCase());
   if (!made) return null;
-  if (await repo.insertIdentity(issuer, subject, made.id)) return made;
+  let linked;
+  try {
+    linked = await repo.insertIdentity(issuer, subject, made.id);
+  } catch (err) {
+    // Leave no user behind without its identity: the next sign-in would find its email taken.
+    await repo.deleteUser(made.id);
+    throw err;
+  }
+  if (linked) return made;
   // Another callback for the same person linked first: use that user, drop the one made here.
   await repo.deleteUser(made.id);
   return repo.findUserByIdentity(issuer, subject);
