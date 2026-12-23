@@ -83,7 +83,7 @@ test('the sign-in tests pass', () => {
 
 test('every test in test/ passes, the older ones now signed in', () => {
   const run = spawnSync(process.execPath, ['--env-file=.env', '--test', 'test/**/*.test.js'], { env: childEnv, cwd: root, encoding: 'utf8' });
-  assert.equal(run.status, 0, `a test in test/ failed. The older tests must sign in now (step 9 of the README). Read the first failure:\n${run.stdout}`);
+  assert.equal(run.status, 0, `a test in test/ failed. The older tests must sign in now (step 12 of the README). Read the first failure:\n${run.stdout}`);
 });
 
 test('results.md has no placeholder left', () => {

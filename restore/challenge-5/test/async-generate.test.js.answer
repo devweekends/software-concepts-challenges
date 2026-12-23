@@ -31,7 +31,8 @@ before(async () => {
   process.env.PRACTICE_API_URL = practiceUrl;
   process.env.PRACTICE_API_KEY = KEY;
   await db.connect();
-  // Challenge 5: a signed-in user of this file's own. Its four presses spend 160 credits, under the limit of 200.
+  // Challenge 5: a signed-in user of this file's own. Its five presses spend 200 credits: the fifth is
+  // checked at 160 and passes, so the file fits the daily limit exactly. A sixth press would get 429.
   user = await signedInUser(errand.base, { label: 'async' });
   taskId = (await db.query("INSERT INTO tasks (owner_id, title) VALUES ($1, 'async-test: write the agenda') RETURNING id", [user.id])).rows[0].id;
 });

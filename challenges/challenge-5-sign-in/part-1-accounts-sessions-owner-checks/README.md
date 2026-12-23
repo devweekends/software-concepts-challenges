@@ -54,7 +54,7 @@ It copies the migration `db/migrations/005_sessions_and_limits.sql`, the tests `
 | 7 | Errand | A route about one task loads it by id, then `authorize(user, action, task)` says yes, 404 or 400 | [auth/authorize.js](../../../src/auth/authorize.js) |
 | 8 | Errand | Generate first checks the user's credits spent today, from the usage rows of challenge 4 | [services/limits.js](../../../src/services/limits.js) |
 
-The tasks that are already in your database belong to `lina@example.com`, the local user of the earlier challenges. Nobody knows her password, so nobody can sign in as her. Her tasks are a handy "someone else's task" for step 13.
+The tasks that are already in your database belong to `lina@example.com`, the local user of the earlier challenges. Nobody knows her password, so nobody can sign in as her. Her tasks are a handy "someone else's task" for step 14.
 
 ## Steps
 
@@ -72,7 +72,7 @@ Each place to change in the new files has a comment that starts with `TODO(auth)
 | 8 | Load a task for `authorize` (code below): add `findByIdForAnyOwner` to `src/repositories/tasks.js` and `loadTask` to `src/services/tasks.js` | |
 | 9 | Controllers (code below): in `src/controllers/tasks.js` use `ctx.user` instead of `LOCAL_USER_ID`, and ask `authorize` before `show`, `markDone` and `generate`; the same in `src/controllers/generations.js` (`create` and `show`) and `src/controllers/profile.js` (`TODO(auth)` in those two) | 16 pass: the "another user's task is 404" test too. Only the daily limit fails |
 | 10 | [src/services/limits.js](../../../src/services/limits.js): `checkDailyLimit` (`TODO(auth)`). Call it at the start of `generateAnswer` (`src/services/tasks.js`) and `requestGeneration` (`src/services/generations.js`), write a usage row in `generateAnswer` after a charged call, and answer `429` with `Retry-After` in both controllers (code below) | All seventeen tests in `test/auth.test.js` pass |
-| 11 | `npm test` | 24 of 72 fail: the older tests do not sign in, so they get `401`. See "The older tests" below |
+| 11 | `npm test` | 22 of 72 fail (24 if you ran challenge 4's tests today): the older tests do not sign in, so they get `401`. See "The older tests" below |
 | 12 | Update the older tests (below), then `npm test` again | `tests 72`, `pass 72` |
 | 13 | The page: `npm start`, open http://127.0.0.1:3000 | The sign-in page. Make an account with a throwaway password; you see your own (empty) list. Copy the "Sign out" parts from `restore/challenge-5/src/views/task-list.js.answer` into your `src/views/task-list.js` if you want the button |
 | 14 | The cookie, by hand (below) | `Set-Cookie: sid=...; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800` |
@@ -180,7 +180,7 @@ AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
 For each of `test/leak.test.js`, `test/priority.test.js`, `test/generate.test.js`, `test/generate-unit.test.js` and `test/async-generate.test.js`: make a user in `before`, send `Cookie: user.cookie` with every request to a task route, make test tasks with `owner_id` set to the user's id (not 1), and call `removeUsers` in `after`. Two more things:
 
 - `test/generate.test.js` presses Generate about a dozen times, 40 credits each. The sixth press would hit the daily limit, so delete the user's usage rows in `beforeEach`: `await db.query('DELETE FROM usage WHERE owner_id = $1', [user.id]);`
-- `test/generate-unit.test.js` calls the service with user 1. Its usage rows add up across runs, and after a few runs in one day it fails with `false !== true`: user 1 reached the limit. Give it its own user with `createUser`.
+- `test/generate-unit.test.js` calls the service with user 1, and so did challenge 4's tests. Their usage rows add up: one run of `test/async-generate.test.js` presses Generate five times, 200 credits, and after that the unit tests fail with `false !== true` for the rest of the UTC day, because user 1 reached the limit. Give the file its own user with `createUser`.
 - The log check of challenge 2 (`challenges/challenge-2-broken-errands/warmup-2-logs-network-database/log.check.js`) and drill 3 (`drill-3/generate-modes.check.js`) call Errand too. They need the same change if you run them again.
 
 The finished versions are in `restore/challenge-5/test/` and next to them. Read them only after you have tried.
