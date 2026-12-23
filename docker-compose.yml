@@ -26,5 +26,23 @@ services:
       - "host.docker.internal:host-gateway"
     ports:
       - "127.0.0.1:4010:4010"
+  # Challenge 6: a local identity provider for "Sign in with". It is a fake made for tests ("testing
+  # only", says its README), so never use it for real accounts. It starts only with the profile:
+  #   docker compose --profile auth up -d
+  # A plain "docker compose up -d" never downloads it (142 MiB compressed, 501 MB unpacked).
+  provider:
+    image: ghcr.io/navikt/mock-oauth2-server:6.1.4
+    profiles: ["auth"]
+    environment:
+      JSON_CONFIG_PATH: /config/config.json
+    volumes:
+      - ./provider:/config:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/isalive"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    ports:
+      - "127.0.0.1:8080:8080"
 volumes:
   errand-db:

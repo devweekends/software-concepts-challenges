@@ -1,0 +1,20 @@
+{
+  "interactiveLogin": true,
+  "rotateRefreshToken": true,
+  "tokenCallbacks": [
+    {
+      "issuerId": "errand",
+      "tokenExpiry": 3600,
+      "requestMappings": [
+        {
+          "requestParam": "client_id",
+          "match": "*",
+          "claims": {
+            "email": "${subject}@example.com",
+            "email_verified": true
+          }
+        }
+      ]
+    }
+  ]
+}
