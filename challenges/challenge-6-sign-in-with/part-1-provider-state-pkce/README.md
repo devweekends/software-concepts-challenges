@@ -39,7 +39,7 @@ OIDC_REDIRECT_URI=http://127.0.0.1:3000/auth/provider/callback
 
 There is no client secret. Errand is a public client: it is copied to many laptops, so a secret inside it would not be a secret. PKCE does the job a secret cannot do here.
 
-**Why `localhost` for the provider, when Errand is always `127.0.0.1`?** For the browser, `localhost` and `127.0.0.1` are two different sites (a site ignores the port). A real provider is always another site than the app, so the provider is reached as `localhost` to behave like one. Everything else in Errand stays on `127.0.0.1`.
+**Why `localhost` for the provider, when Errand is always `127.0.0.1`?** For the browser, `localhost` and `127.0.0.1` are two different sites (a site ignores the port). A real provider is usually another site than the app (a provider on a sister address such as `accounts.example.com` for `app.example.com` would be the same site), so the provider is reached as `localhost` to behave like the usual case. Everything else in Errand stays on `127.0.0.1`.
 
 The provider's settings are in `provider/config.json`: it shows a sign-in page (`"interactiveLogin": true`), it rotates refresh tokens (`"rotateRefreshToken": true`), and it puts an `email` claim in each token, made from the name you type: `nadia` becomes `nadia@example.com`.
 
@@ -188,7 +188,7 @@ What do you see, what do you think, what will you check? Start with the callback
 </details>
 <details><summary>Hint 2</summary>
 
-Does that request carry the `sid` cookie? Compare it with the request to `/auth/provider/start` just before the redirect.
+Does that request carry the `sid` cookie? Look at the answer to `/auth/provider/start` just before it: which cookie did Errand set there, with which flags?
 
 </details>
 <details><summary>Hint 3</summary>
