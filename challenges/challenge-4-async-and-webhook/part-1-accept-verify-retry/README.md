@@ -63,6 +63,8 @@ It copies the migration `db/migrations/003_generations_deliveries_usage.sql` and
 | 6 | Errand | Reads the raw body, checks the signature and the time, records the delivery id, finishes the generation found by `gen-<id>` | [controllers/generations.js](../../../src/controllers/generations.js) `receiveWebhook` |
 | 7 | Browser | Asks `/generations/<id>` every 2 seconds until it says `done` | the page script |
 
+When a `429` asks Errand to wait longer than `MAX_WAIT_MS` (60 seconds), Errand does not wait: the generation fails with `no credits left: the practice API says try again in <n> seconds`. A real `429` from the practice API asks you to wait until 00:00 UTC, so this is the usual case when the credits are gone.
+
 Why `gen-<id>` and not the job id: the practice API can finish so fast that its webhook arrives before Errand has saved the job id. Errand's own name is in the database before the job is even sent.
 
 ## Steps
@@ -72,10 +74,10 @@ Each place to change has a comment that starts with `TODO(`. Run the commands in
 | # | Do this | What you should see |
 |---|---|---|
 | 1 | `db/migrations/003_generations_deliveries_usage.sql`: make `delivery_id` the primary key (`TODO(dedupe)`). Then `node tools/migrate.mjs` | `applied 003_generations_deliveries_usage.sql` |
-| 2 | `node --env-file=.env --test test/async-generate.test.js` | Eight tests. Most fail: the parts below are not written yet |
+| 2 | `node --env-file=.env --test test/async-generate.test.js` | Nine tests. Four pass already (202 at once, and the three "refused" tests, because the starter refuses everything); five fail |
 | 3 | [src/backoff.js](../../../src/backoff.js): `nextDelayMs`, the rule from code exercise 4.7 (`TODO(backoff)`) | |
 | 4 | [src/webhooks/verify.js](../../../src/webhooks/verify.js): `verifyWebhook` with `createHmac`, a length check and `timingSafeEqual` (`TODO(verify)`) | The three "refused" tests pass |
-| 5 | [src/services/generations.js](../../../src/services/generations.js): `sendJob` with retries (`TODO(retry)`) and `handleJobCompleted` with the delivery record (`TODO(dedupe)`) | All eight tests pass |
+| 5 | [src/services/generations.js](../../../src/services/generations.js): `sendJob` with retries (`TODO(retry)`) and `handleJobCompleted` with the delivery record (`TODO(dedupe)`) | All nine tests pass. After `sendJob` alone, five pass (the new one: a 429 that asks for a long wait fails the job at once) |
 | 6 | Switch the page to the new route: copy the click handler for Generate from `restore/challenge-4/src/views/task-list.js.answer` into your `src/views/task-list.js` (only that part) | |
 | 7 | `npm start`, open http://127.0.0.1:3000, press Generate | "Accepted", then the answer a few seconds later |
 | 8 | `curl.exe -s -i -X POST http://127.0.0.1:3000/tasks/7/generations` (use one of your task ids) | `HTTP/1.1 202 Accepted` and a `Location: /generations/<id>` header |
