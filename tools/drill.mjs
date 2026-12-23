@@ -5,11 +5,15 @@
 //                              Press Ctrl+C to stop it.
 //   node tools/drill.mjs 3     runs a teammate's test file in drill-3/. One test in it fails.
 //   node tools/drill.mjs 3 --only "<test name>"   runs just that one test.
+//   node tools/drill.mjs 4     starts a copy of Errand on port 3001 and its own practice API on port 4011,
+//                              which sends its webhooks to that copy. Press Ctrl+C to stop both.
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 
 // Drills that start a broken copy of Errand, and the port each one uses.
-const PORTS = { 1: 3001 };
+const PORTS = { 1: 3001, 4: 3001 };
+// Drills that also need their own practice API, and its port.
+const OWN_API = { 4: 4011 };
 // Drills that run a test file.
 const TEST_FILES = { 3: 'drill-3/generate-modes.check.js' };
 
@@ -37,11 +41,23 @@ if (number in TEST_FILES) {
     process.exit(1);
   }
   const port = PORTS[number];
+  const env = { ...process.env, PORT: String(port) };
+  const children = [];
+  if (number in OWN_API) {
+    const apiPort = OWN_API[number];
+    env.PRACTICE_API_URL = `http://127.0.0.1:${apiPort}`;
+    children.push(spawn(process.execPath, ['practice-api/server.js'], {
+      stdio: 'inherit',
+      env: {
+        ...process.env, PORT: String(apiPort), PRACTICE_MODE: 'test', PRACTICE_TEST_KEY: process.env.PRACTICE_API_KEY ?? '',
+        PRACTICE_MIN_DELAY_MS: '2000', PRACTICE_MAX_DELAY_MS: '5000',
+        PRACTICE_WEBHOOK_URL: `http://127.0.0.1:${port}/webhooks/practice`, PRACTICE_WEBHOOK_SECRET: process.env.PRACTICE_WEBHOOK_SECRET ?? '',
+      },
+    }));
+    console.log(`Drill ${number}: its own practice API runs on http://127.0.0.1:${apiPort} (delivery log: http://127.0.0.1:${apiPort}/deliveries).`);
+  }
   console.log(`Drill ${number}: Errand with one fault starts on http://127.0.0.1:${port}. Its code is in ${folder}/. Press Ctrl+C to stop.`);
-  const child = spawn(process.execPath, [`${folder}/src/server.js`], {
-    stdio: 'inherit',
-    env: { ...process.env, PORT: String(port) },
-  });
-  child.on('exit', (code) => process.exit(code ?? 0));
-  process.on('SIGINT', () => child.kill());
+  children.push(spawn(process.execPath, [`${folder}/src/server.js`], { stdio: 'inherit', env }));
+  for (const child of children) child.on('exit', (code) => { for (const other of children) other.kill(); process.exit(code ?? 0); });
+  process.on('SIGINT', () => { for (const child of children) child.kill(); });
 }
