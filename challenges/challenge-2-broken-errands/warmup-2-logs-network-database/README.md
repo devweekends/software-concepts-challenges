@@ -36,7 +36,7 @@ Each place to change has a comment that starts with `TODO(logs)`. If you copied 
 | 5 | Run the test from step 1 again | `pass 4`, `fail 0` | |
 | 6 | `npm start`, then add a task on http://127.0.0.1:3000 | Four lines with the same `requestId`: controller, repository, service, router | |
 | 7 | Add a task with a due date in the past | `due date in the past` from the service, then `request done` with `"status":400` | |
-| 8 | Open the page, press F12, choose Network, then add a task. Click the `tasks` request | Headers (method, status), Payload (what the form sent), Response (what came back), Timing | Same in every browser built on Chromium. Firefox: Request and Response tabs |
+| 8 | Open the page, press F12, choose Network, tick "Preserve log" (the page reloads after you add a task, and the list would be cleared), then add a task. Click the `tasks` request | Headers (method, status), Payload (what the form sent), Response (what came back), Timing | Same in every browser built on Chromium. Firefox: Request and Response tabs |
 | 9 | `curl.exe -v http://127.0.0.1:3000/tasks/7` (use an id you have) | Lines with `>` are what curl sent, lines with `<` what came back, then the body | macOS and Linux: `curl -v` |
 | 10 | `docker compose exec db psql -U errand -d errand` | The prompt `errand=#` | |
 | 11 | In `psql`: `\conninfo`, then `\dt`, then `\d tasks`, then `SELECT id, title, due_at, priority FROM tasks ORDER BY id;`, then `\q` | Which database you are in, its tables, the columns of `tasks`, and your rows | |

@@ -89,6 +89,14 @@ const ctx = {
       child.kill();
     }
   },
+  // The process id a fault saved when it started a background program, or null.
+  backgroundPid(name) {
+    if (!existsSync(PIDS_FILE)) return null;
+    return JSON.parse(readFileSync(PIDS_FILE, 'utf8'))[name] ?? null;
+  },
+  isRunning(pid) {
+    try { process.kill(pid, 0); return true; } catch { return false; }
+  },
   wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 };
 

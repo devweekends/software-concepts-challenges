@@ -14,7 +14,7 @@ Read [the method](../README.md#the-method-the-same-for-every-fault) first. Write
 | 9 | You add a task with a due date, but the due date is always empty | 15 minutes |
 | 10 | A teammate changed a button. The server sends the new code, but you still see the old button | 15 minutes |
 
-Faults 6, 7 and 10 start programs in the background. When you have finished them, run `node tools/fault.mjs stop`.
+Faults 6 and 7 start programs in the background. When you have finished them, run `node tools/fault.mjs stop`.
 
 Fault 10 has one more step: after you open the page, run `node tools/fault.mjs 10 --deploy`, then reload the page once with F5. A fix for fault 10 is a change that stops the same thing happening on the next deploy, not only a cleared cache on your own laptop.
 
@@ -61,7 +61,7 @@ What exactly is saved as the title? Look in the database with `psql`, not only o
 </details>
 <details><summary>Fault 8, hint 2</summary>
 
-Put a breakpoint in the copy's service where the task is handed to the repository, and look at the value of the title there.
+Put a breakpoint in the copy's repository, in `insert` (`src/repositories/tasks.js`), and look at `dto.title` there.
 
 </details>
 <details><summary>Fault 8, hint 3</summary>
@@ -72,7 +72,7 @@ The value is a Promise. Which call returns a Promise, and what is missing in fro
 
 <details><summary>Fault 9, hint 1</summary>
 
-What exactly does the browser send? Open the Network tab, add a task with a date, and read the Payload.
+What exactly does the browser send? Open the Network tab, tick "Preserve log" (the page reloads after a task is added, which clears the list otherwise), add a task with a date, and read the Payload.
 
 </details>
 <details><summary>Fault 9, hint 2</summary>
@@ -88,7 +88,7 @@ Put a breakpoint in `fromCreateTaskRequest` and watch `record`. Which key holds 
 
 <details><summary>Fault 10, hint 1</summary>
 
-Is the server sending the new code? Ask it without a browser: `curl.exe http://127.0.0.1:3002/app.js`.
+Is the server sending the new code? Ask it without a browser: `curl.exe http://127.0.0.1:3002/app.js` (macOS and Linux: `curl`).
 
 </details>
 <details><summary>Fault 10, hint 2</summary>

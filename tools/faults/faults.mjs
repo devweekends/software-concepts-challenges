@@ -168,12 +168,14 @@ export const FAULTS = {
         '    console.error(err);\n');
       ctx.background('old Errand on port 3002 (fault 7)', ['src/server.js'], { cwd: ctx.dir(n) });
     },
-    async check(ctx) {
-      const response = await ctx.get(`http://127.0.0.1:${ctx.port}/`);
-      if (!response) return notYet(`nothing answers on port ${ctx.port}. Start the copy with npm start`);
-      return (await response.text()).includes('Errand: fault 7')
-        ? ok(`the program on port ${ctx.port} shows your change`)
-        : notYet(`the program on port ${ctx.port} still shows the old heading`);
+    // Fixed means: the old program no longer holds the port, and the copy itself shows the change.
+    // The check starts the copy on a spare port, so your own copy may be running or stopped.
+    async check(ctx, n) {
+      const old = ctx.backgroundPid('old Errand on port 3002 (fault 7)');
+      if (old !== null && ctx.isRunning(old)) return notYet(`the old program (process ${old}) still holds port ${ctx.port}`);
+      return ctx.withCopy(n, async (base) => ((await (await fetch(`${base}/`)).text()).includes('Errand: fault 7')
+        ? ok('the old program is gone, and the copy shows your change')
+        : notYet('the copy does not show the heading Errand: fault 7 yet')));
     },
   },
 
