@@ -1,0 +1,83 @@
+// test/helpers/session.js (given in challenge 5)
+// From challenge 5 every task route needs a signed-in user. These helpers make test users, sign
+// them in, and delete them again. Each test file makes its own users, so files never share one.
+import { randomUUID } from 'node:crypto';
+
+// Tests hash passwords with a smaller scrypt cost (N=16384 instead of 131072), so that a test run
+// stays fast. Each stored hash names its own cost, so nothing else changes. Never set this in .env.
+process.env.PASSWORD_SCRYPT_N ??= '16384';
+
+/** A throwaway password for test users. Never use a real password in a test. */
+export const TEST_PASSWORD = 'test password, throwaway';
+
+/** A new email for a test user, different every time. @param {string} [label] */
+export function newEmail(label = 'user') {
+  return `test-${label}-${randomUUID().slice(0, 8)}@example.com`;
+}
+
+/** @param {string} base @param {string} path @param {unknown} body @param {string} [cookie] */
+export function postJson(base, path, body, cookie) {
+  return fetch(`${base}${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) },
+    body: JSON.stringify(body),
+  });
+}
+
+/**
+ * The cookie to send back, from a response's Set-Cookie header: "sid=<token>" (without the flags).
+ * @param {Response} response
+ */
+export function cookieFrom(response) {
+  const header = response.headers.get('set-cookie');
+  if (!header) throw new Error(`no Set-Cookie header (status ${response.status})`);
+  return header.split(';')[0];
+}
+
+/**
+ * Signs in through Errand and returns the Cookie header to send with the next requests.
+ * @param {string} base @param {string} email @param {string} password
+ */
+export async function signIn(base, email, password) {
+  const response = await postJson(base, '/auth/sign-in', { email, password });
+  if (response.status !== 200) throw new Error(`sign-in answered ${response.status}: ${await response.text()}`);
+  return cookieFrom(response);
+}
+
+/**
+ * Makes a new user through Errand (POST /auth/sign-up) and signs in.
+ * @param {string} base
+ * @param {{ label?: string, password?: string }} [options]
+ * @returns {Promise<{ id: number, email: string, password: string, cookie: string }>}
+ */
+export async function signedInUser(base, { label, password = TEST_PASSWORD } = {}) {
+  const email = newEmail(label);
+  const response = await postJson(base, '/auth/sign-up', { email, password });
+  if (response.status !== 201) throw new Error(`sign-up answered ${response.status}: ${await response.text()}`);
+  const { id } = await response.json();
+  return { id, email, password, cookie: await signIn(base, email, password) };
+}
+
+/**
+ * Makes a user straight in the database, for a test with no server. It cannot sign in.
+ * @param {import('pg').Client} db @param {string} [label]
+ * @returns {Promise<number>} the new user's id
+ */
+export async function createUser(db, label) {
+  const result = await db.query("INSERT INTO users (email, password_hash) VALUES ($1, 'no password: made by a test') RETURNING id", [newEmail(label)]);
+  return result.rows[0].id;
+}
+
+/**
+ * Deletes test users and everything they own, children first.
+ * @param {import('pg').Client} db @param {number[]} ids
+ */
+export async function removeUsers(db, ids) {
+  const list = ids.filter((id) => Number.isInteger(id));
+  if (list.length === 0) return;
+  await db.query('DELETE FROM usage WHERE owner_id = ANY($1)', [list]);
+  await db.query('DELETE FROM generations WHERE owner_id = ANY($1)', [list]);
+  await db.query('DELETE FROM tasks WHERE owner_id = ANY($1)', [list]);
+  await db.query('DELETE FROM sessions WHERE user_id = ANY($1)', [list]);
+  await db.query('DELETE FROM users WHERE id = ANY($1)', [list]);
+}

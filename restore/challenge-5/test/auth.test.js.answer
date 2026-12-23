@@ -1,0 +1,200 @@
+// test/auth.test.js (given in challenge 5)
+// Sign-up, sign-in, sessions, owner checks and the daily credit limit, through Errand's own routes.
+// Run it alone: node --env-file=.env --test test/auth.test.js
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash, randomBytes } from 'node:crypto';
+import pg from 'pg';
+import { TEST_PASSWORD, newEmail, postJson, cookieFrom, signIn, signedInUser, removeUsers } from './helpers/session.js';
+import { startServer } from '../src/server.js';
+
+let server;
+let base;
+const made = [];
+const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
+
+before(async () => {
+  // Nothing in this file may reach a practice API: if Generate called it, this address would fail (502).
+  process.env.PRACTICE_API_URL = 'http://127.0.0.1:9';
+  process.env.PRACTICE_API_KEY = 'pk_not_used_by_these_tests';
+  ({ server, base } = await startServer(0));
+  await db.connect();
+});
+
+after(async () => {
+  await removeUsers(db, made);
+  await db.end();
+  server.close();
+});
+
+/** A new signed-in user, deleted again when the file ends. */
+async function user(label) {
+  const u = await signedInUser(base, { label });
+  made.push(u.id);
+  return u;
+}
+
+/** A sign-up that is deleted again when the file ends. */
+async function signUp(email, password) {
+  const response = await postJson(base, '/auth/sign-up', { email, password });
+  if (response.status === 201) made.push((await response.clone().json()).id);
+  return response;
+}
+
+const get = (path, cookie) => fetch(`${base}${path}`, { headers: cookie ? { Cookie: cookie } : {} });
+const storedHash = async (email) => (await db.query('SELECT password_hash FROM users WHERE email = $1', [email])).rows[0].password_hash;
+const addTask = async (cookie, title) => (await (await postJson(base, '/tasks', { title }, cookie)).json()).id;
+
+test('sign-up stores a salted scrypt hash, never the password', async () => {
+  const email = newEmail('hash');
+  assert.equal((await signUp(email, TEST_PASSWORD)).status, 201);
+  const stored = await storedHash(email);
+  assert.ok(!stored.includes(TEST_PASSWORD), 'the password itself is in the database');
+  assert.match(stored, /^\$scrypt\$N=[0-9]+,r=8,p=1\$[A-Za-z0-9+/=]+\$[A-Za-z0-9+/=]+$/);
+});
+
+test('two users with the same password have different stored values', async () => {
+  const [a, b] = [newEmail('same-a'), newEmail('same-b')];
+  await signUp(a, TEST_PASSWORD);
+  await signUp(b, TEST_PASSWORD);
+  assert.notEqual(await storedHash(a), await storedHash(b), 'the same password gave the same stored value: is there a random salt?');
+});
+
+test('a short password is refused, and a used email answers 409', async () => {
+  const short = await signUp(newEmail('short'), 'too short');
+  assert.equal(short.status, 400);
+  assert.deepEqual((await short.json()).errors, ['password must be at least 12 characters']);
+  const email = newEmail('twice');
+  await signUp(email, TEST_PASSWORD);
+  assert.equal((await signUp(email, TEST_PASSWORD)).status, 409);
+});
+
+test('the email is stored lower-case and trimmed', async () => {
+  const email = newEmail('case');
+  await signUp(`  ${email.toUpperCase()} `, TEST_PASSWORD);
+  assert.ok(await signIn(base, email, TEST_PASSWORD));
+});
+
+test('a wrong password and an unknown email get the same 401', async () => {
+  const u = await user('wrong');
+  const wrongPassword = await postJson(base, '/auth/sign-in', { email: u.email, password: `${TEST_PASSWORD}x` });
+  const unknownEmail = await postJson(base, '/auth/sign-in', { email: newEmail('nobody'), password: TEST_PASSWORD });
+  assert.equal(wrongPassword.status, 401);
+  assert.equal(unknownEmail.status, 401);
+  assert.deepEqual(await wrongPassword.json(), { error: 'email or password is wrong' });
+  assert.deepEqual(await unknownEmail.json(), { error: 'email or password is wrong' });
+  assert.equal(wrongPassword.headers.get('set-cookie'), null, 'a refused sign-in must not set a cookie');
+});
+
+test('sign-in sets the sid cookie with HttpOnly, SameSite=Lax, Path=/ and Max-Age', async () => {
+  // The browser treats Secure differently on http://127.0.0.1, so the test reads the header text itself.
+  const u = await user('cookie');
+  const response = await postJson(base, '/auth/sign-in', { email: u.email, password: u.password });
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('set-cookie'), /^sid=[A-Za-z0-9_-]{43}; Path=\/; HttpOnly; SameSite=Lax; Max-Age=604800$/);
+});
+
+test('with COOKIE_SECURE=true the cookie also says Secure', async () => {
+  const u = await user('secure');
+  process.env.COOKIE_SECURE = 'true';
+  try {
+    const response = await postJson(base, '/auth/sign-in', { email: u.email, password: u.password });
+    assert.match(response.headers.get('set-cookie'), /^sid=[A-Za-z0-9_-]{43}; Path=\/; HttpOnly; SameSite=Lax; Max-Age=604800; Secure$/);
+  } finally {
+    delete process.env.COOKIE_SECURE;
+  }
+});
+
+test('the database keeps only the SHA-256 of the session token', async () => {
+  const u = await user('stored-session');
+  const token = u.cookie.slice('sid='.length);
+  const ids = (await db.query('SELECT id FROM sessions WHERE user_id = $1', [u.id])).rows.map((row) => row.id);
+  assert.deepEqual(ids, [createHash('sha256').update(token).digest('hex')]);
+});
+
+test('no session: the task routes answer 401 "sign in first"', async () => {
+  for (const [method, path] of [['GET', '/tasks'], ['POST', '/tasks'], ['GET', '/tasks/1'], ['POST', '/tasks/1/done'], ['POST', '/tasks/1/generate'], ['POST', '/tasks/1/generations'], ['GET', '/profile']]) {
+    const response = await fetch(`${base}${path}`, { method });
+    assert.equal(response.status, 401, `${method} ${path}`);
+    assert.deepEqual(await response.json(), { error: 'sign in first' });
+  }
+});
+
+test('sign-in gives a new session id, and a planted one is refused', async () => {
+  const u = await user('fixation');
+  const planted = `sid=${randomBytes(32).toString('base64url')}`;
+  const response = await postJson(base, '/auth/sign-in', { email: u.email, password: u.password }, planted);
+  const fresh = cookieFrom(response);
+  assert.notEqual(fresh, planted);
+  assert.equal((await get('/tasks', planted)).status, 401, 'the planted id must not be a session');
+  assert.equal((await get('/tasks', fresh)).status, 200);
+});
+
+test('signing in again ends the old session and starts a new one', async () => {
+  const u = await user('again');
+  const response = await postJson(base, '/auth/sign-in', { email: u.email, password: u.password }, u.cookie);
+  const second = cookieFrom(response);
+  assert.notEqual(second, u.cookie);
+  assert.equal((await get('/tasks', u.cookie)).status, 401, 'the session id from before must stop working');
+  assert.equal((await get('/tasks', second)).status, 200);
+});
+
+test('after sign-out the old cookie is refused', async () => {
+  const u = await user('sign-out');
+  assert.equal((await get('/tasks', u.cookie)).status, 200);
+  const out = await postJson(base, '/auth/sign-out', {}, u.cookie);
+  assert.equal(out.status, 200);
+  assert.match(out.headers.get('set-cookie'), /^sid=; Path=\/; HttpOnly; SameSite=Lax; Max-Age=0$/);
+  // The browser would drop the cookie now. Someone who copied it before must be refused too.
+  assert.equal((await get('/tasks', u.cookie)).status, 401);
+});
+
+test('an expired session is refused', async () => {
+  const u = await user('expired');
+  await db.query("UPDATE sessions SET expires_at = now() - interval '1 second' WHERE user_id = $1", [u.id]);
+  assert.equal((await get('/tasks', u.cookie)).status, 401);
+});
+
+test("another user's task is 404, for read, done and both Generate routes", async () => {
+  const owner = await user('owner');
+  const stranger = await user('stranger');
+  const id = await addTask(owner.cookie, 'auth-test: the owner only');
+  assert.equal((await get(`/tasks/${id}`, owner.cookie)).status, 200);
+  for (const [method, path] of [['GET', `/tasks/${id}`], ['POST', `/tasks/${id}/done`], ['POST', `/tasks/${id}/generate`], ['POST', `/tasks/${id}/generations`]]) {
+    const response = await fetch(`${base}${path}`, { method, headers: { Cookie: stranger.cookie } });
+    assert.equal(response.status, 404, `${method} ${path} as another user`);
+    assert.deepEqual(await response.json(), { error: 'not found' }, 'the same answer as a task that does not exist');
+  }
+  const strangersList = await (await get('/tasks', stranger.cookie)).json();
+  assert.ok(!strangersList.some((task) => task.id === id), "the owner's task is in the stranger's list");
+});
+
+test('the profile is the signed-in user', async () => {
+  const u = await user('profile');
+  assert.deepEqual(await (await get('/profile', u.cookie)).json(), { id: u.id, email: u.email });
+});
+
+test('the daily limit stops both Generate routes with 429 and Retry-After', async () => {
+  const u = await user('limit');
+  const id = await addTask(u.cookie, 'auth-test: over the limit');
+  // 200 credits spent today already (the limit), written as a usage row like a real call writes.
+  await db.query('INSERT INTO usage (owner_id, credits) VALUES ($1, 200)', [u.id]);
+  for (const path of [`/tasks/${id}/generate`, `/tasks/${id}/generations`]) {
+    const response = await fetch(`${base}${path}`, { method: 'POST', headers: { Cookie: u.cookie } });
+    assert.equal(response.status, 429, path);
+    assert.deepEqual(await response.json(), { error: 'daily credit limit reached' });
+    const midnight = new Date();
+    midnight.setUTCHours(24, 0, 0, 0);
+    const expected = Math.ceil((midnight.getTime() - Date.now()) / 1000);
+    const retryAfter = Number(response.headers.get('retry-after'));
+    assert.ok(Math.abs(retryAfter - expected) <= 5, `Retry-After should be the seconds until 00:00 UTC (about ${expected}), not ${retryAfter}`);
+  }
+});
+
+test('under the limit, Generate gets past the check (here it then fails: no practice API)', async () => {
+  const u = await user('under');
+  const id = await addTask(u.cookie, 'auth-test: under the limit');
+  await db.query('INSERT INTO usage (owner_id, credits) VALUES ($1, 160)', [u.id]);
+  const response = await fetch(`${base}/tasks/${id}/generate`, { method: 'POST', headers: { Cookie: u.cookie } });
+  assert.equal(response.status, 502, 'with 160 of 200 credits spent, Generate may still call the API');
+});
