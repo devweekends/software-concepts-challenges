@@ -3,6 +3,7 @@
 //   node tools/restore.mjs 0    the end of challenge 0: .env, .gitignore, the hook, Docker, migration 001
 //   node tools/restore.mjs 1    the end of challenge 1: everything in 0, plus priority through every layer
 //   node tools/restore.mjs 2    the end of challenge 2: everything in 1, plus the logs and the warm-up fix
+//   node tools/restore.mjs 3    the end of challenge 3: everything in 2, plus the fake model API and its tests
 // Read the answers after you have tried the challenge yourself. If you use a restore, say so.
 //
 // The answers are in restore/challenge-<n>/, laid out like the project. A restore to n copies the
@@ -12,11 +13,12 @@ import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 
-const LAST = 2;
+const LAST = 3;
 const WHAT = {
   0: 'end of challenge 0: .env, .gitignore, the hook, Docker, migration 001',
   1: 'end of challenge 1: the above, plus priority through every layer',
   2: 'end of challenge 2: the above, plus structured logs and the warm-up 1 fix',
+  3: 'end of challenge 3: the above, plus the fake model API and tests that use it',
 };
 
 const target = process.argv[2];
