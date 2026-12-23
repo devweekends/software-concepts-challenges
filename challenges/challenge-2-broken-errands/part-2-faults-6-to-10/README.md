@@ -98,7 +98,7 @@ In the Network tab, reload and look at the `app.js` row. Where did it come from:
 </details>
 <details><summary>Fault 10, hint 3</summary>
 
-Read the `Cache-Control` header that came with `app.js` (`curl.exe -I http://127.0.0.1:3002/app.js`). For your own laptop, "Disable cache" in the Network tab or a hard reload clears it. For every other user, the fix is in the copy's code.
+Read the `Cache-Control` header that came with `app.js` (`curl.exe -s -v -o NUL http://127.0.0.1:3002/app.js`; macOS and Linux: `curl -s -v -o /dev/null ...`). For your own laptop, "Disable cache" in the Network tab or a hard reload clears it. For every other user, the fix is in the copy's code.
 
 </details>
 
