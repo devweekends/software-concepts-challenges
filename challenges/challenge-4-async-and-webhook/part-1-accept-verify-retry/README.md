@@ -14,7 +14,7 @@ git checkout template/challenge-4 -- challenges/challenge-4-async-and-webhook dr
 git commit -m "Add the files of challenge 4"
 ```
 
-`src/routes.js` and `src/practice-client.js` only gain lines; if you changed either yourself, compare with `git diff HEAD~1` after the commit.
+`src/routes.js` gains lines, and `src/practice-client.js` gains `startJob` and a setting for its wait. If you changed either yourself, compare with `git diff HEAD~1` after the commit.
 
 Then add one line to your `.env` (the secret both sides know; `.env.example` has it too):
 
@@ -96,7 +96,7 @@ The old waiting route, `POST /tasks/:id/generate`, is still there, so the tests 
 node tools/drill.mjs 4
 ```
 
-It starts a copy of Errand on port 3001 and its own practice API on port 4011, which sends its webhooks to that copy. Press Generate on http://127.0.0.1:3001 (or `curl.exe -s -X POST http://127.0.0.1:3001/tasks/7/generations`). The status never reaches `done`. Write a hypothesis and a prediction, then use the evidence: the copy's log lines, `curl.exe -s http://127.0.0.1:4011/deliveries`, and the debugger. Write it up in `drill-4.md` in this folder, from the challenge 2 template. Press Ctrl+C to stop the drill.
+It starts a copy of Errand on port 3001 and its own practice API on port 4011, which sends its webhooks to that copy. Press Generate on http://127.0.0.1:3001 (or `curl.exe -s -X POST http://127.0.0.1:3001/tasks/7/generations`). The status never reaches `done`. Write a hypothesis and a prediction, then use the evidence: the copy's log lines and `curl.exe -s http://127.0.0.1:4011/deliveries`. Write it up in `drill-4.md` in this folder, from the challenge 2 template. Press Ctrl+C to stop the drill.
 
 <details><summary>Hint 1 (after 15 minutes)</summary>
 
@@ -105,7 +105,7 @@ Read the delivery log: what did the practice API get back each time, and when di
 </details>
 <details><summary>Hint 2</summary>
 
-Put a breakpoint in the copy's `receiveWebhook` and compare the bytes it checks with the bytes that were sent. Are they the same bytes, or the same data?
+The copy is yours to change. In `drill-4/src/controllers/generations.js`, add `console.log(rawBody.toString('utf8'));` just before the call to `verifyWebhook`, start the drill again and press Generate. Compare what it prints with how the practice API builds the body (`practice-api/server.js`, the line that calls `deliver`). Are they the same bytes, or only the same data?
 
 </details>
 <details><summary>Hint 3</summary>
