@@ -10,6 +10,8 @@ import { nextDelayMs } from '../backoff.js';
 import { log } from '../log.js';
 
 const MAX_TRIES = 4;
+// The longest wait before a retry that Errand accepts. A longer Retry-After fails the generation.
+const MAX_WAIT_MS = 60000;
 const BACKOFF = { baseMs: 500, capMs: 8000 };
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -45,6 +47,13 @@ async function sendJob(generationId, ownerId, prompt) {
       return;
     }
     const wait = nextDelayMs(attempt, { ...BACKOFF, retryAfterSeconds: result.retryAfterSeconds }, Math.random);
+    // A Retry-After of hours means the daily credits are gone. Waiting that long inside one request's
+    // timer is not a plan: fail the generation and say when to try again.
+    if (wait > MAX_WAIT_MS) {
+      await generations.markFailed(generationId, `no credits left: the practice API says try again in ${result.retryAfterSeconds} seconds`);
+      log.warn('429 with a long Retry-After, not waiting', { layer: 'service', generationId, retryAfterSeconds: result.retryAfterSeconds });
+      return;
+    }
     log.info('429, waiting before the next try', { layer: 'service', generationId, attempt, waitMs: Math.round(wait) });
     await sleep(wait);
   }
