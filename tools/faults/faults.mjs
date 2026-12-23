@@ -97,7 +97,7 @@ export const FAULTS = {
   },
 
   4: {
-    symptom: 'Errand starts, but the page shows an error about a name it cannot find.',
+    symptom: 'Errand starts, but every page answers with an error, and the terminal names a host it cannot find.',
     start: START,
     // DATABASE_URL uses the Compose service name db, which only works inside Docker.
     setup(ctx, n) {

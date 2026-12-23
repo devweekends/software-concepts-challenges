@@ -19,7 +19,7 @@ Then, in your first terminal, copy the write-up template to `challenges/challeng
 | 1 | Errand starts, but every page answers with an error | 15 minutes |
 | 2 | Errand runs, but all your tasks have disappeared | 15 minutes |
 | 3 | Errand starts, but the page says there is an error. Nothing in the code changed | 10 minutes |
-| 4 | Errand starts, but the page shows an error about a name it cannot find | 15 minutes |
+| 4 | Errand starts, but every page answers with an error, and the terminal names a host it cannot find | 15 minutes |
 | 5 | Tasks work, but Generate always fails | 20 minutes |
 
 Before fault 2, add two or three tasks in your own Errand on http://127.0.0.1:3000, so there is something to disappear.

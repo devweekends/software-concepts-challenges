@@ -3,7 +3,7 @@
 //
 //   node tools/fault.mjs 3           make broken copy 3 in .faults/fault-3/ and say how to start it
 //   node tools/fault.mjs check 3     is fault 3 fixed, and is your write-up for it filled in?
-//   node tools/fault.mjs stop        stop the background programs that faults 6, 7 and 10 started
+//   node tools/fault.mjs stop        stop the background programs that faults 6 and 7 started
 //   node tools/fault.mjs list        what each fault looks like from the outside
 //
 // Your own Errand in src/ is never touched. Each copy is Errand as it is at the end of
