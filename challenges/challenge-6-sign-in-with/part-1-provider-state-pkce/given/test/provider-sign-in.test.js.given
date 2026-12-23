@@ -1,0 +1,305 @@
+// test/provider-sign-in.test.js (given in challenge 6)
+// "Sign in with" the provider, through Errand's own routes. Run it alone:
+//   node --env-file=.env --test test/provider-sign-in.test.js
+//
+// Part 1 needs the local provider: docker compose --profile auth up -d
+// Without it, those tests are skipped (with a message that says so), and the rest still run.
+// The tests follow every redirect by hand, as a browser would, and fill in the provider's sign-in
+// page with fetch: no browser, no person at the keyboard.
+//
+// Part 2 does not need Docker: it starts a fake provider inside the test that signs ID tokens with
+// its own key, and sends tokens with one thing wrong (iss, aud, exp, signature) to see Errand refuse them.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import { createHash, generateKeyPairSync, randomBytes, randomUUID, sign } from 'node:crypto';
+import pg from 'pg';
+import { cookieFrom, removeUsers } from './helpers/session.js';
+import { startServer } from '../src/server.js';
+import { freshAccessToken } from '../src/services/provider-sign-in.js';
+
+// The settings of .env.example, unless your .env has them.
+process.env.OIDC_ISSUER ??= 'http://localhost:8080/errand';
+process.env.OIDC_CLIENT_ID ??= 'errand';
+const ISSUER = process.env.OIDC_ISSUER;
+const CLIENT_ID = process.env.OIDC_CLIENT_ID;
+
+const providerUp = await fetch(new URL('/isalive', ISSUER), { signal: AbortSignal.timeout(3000) }).then((r) => r.ok, () => false);
+const NEEDS_PROVIDER = providerUp ? false
+  : `the provider is not running at ${ISSUER}. Start it with: docker compose --profile auth up -d`;
+
+let server;
+let base;
+const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
+const subjects = [];
+const startedSessions = [];
+
+before(async () => {
+  ({ server, base } = await startServer(0));
+  // The provider must send the browser back to THIS test server, on its own port.
+  process.env.OIDC_REDIRECT_URI = `${base}/auth/provider/callback`;
+  await db.connect();
+});
+
+after(async () => {
+  const users = await db.query('SELECT user_id FROM provider_identities WHERE subject = ANY($1)', [subjects]);
+  await removeUsers(db, users.rows.map((row) => row.user_id));
+  const hashes = startedSessions.map((cookie) => createHash('sha256').update(cookie.split('=')[1]).digest('hex'));
+  await db.query('DELETE FROM sessions WHERE user_id IS NULL AND id = ANY($1)', [hashes]);
+  await db.end();
+  server.close();
+});
+
+const tokenOf = (cookie) => cookie.split('=')[1];
+
+/** A person at the provider that no other test run uses. */
+function newPerson() {
+  const name = `test-${randomUUID().slice(0, 8)}`;
+  subjects.push(name);
+  return name;
+}
+
+/**
+ * One sign-in, as a browser does it: Errand's start address, the provider's sign-in page (filled in
+ * by fetch with the person's name), then back to Errand's callback with the code.
+ * @param {string} person
+ * @param {{ cookie?: string, editAuthorize?: (url: URL) => void, editCallback?: (url: URL) => void, sendCookie?: boolean }} [options]
+ */
+async function signInWithProvider(person, { cookie, editAuthorize, editCallback, sendCookie = true } = {}) {
+  const start = await fetch(`${base}/auth/provider/start`, { redirect: 'manual', headers: cookie ? { Cookie: cookie } : {} });
+  assert.equal(start.status, 302, `start answered ${start.status}: ${await start.text()}`);
+  const startCookie = cookieFrom(start);
+  startedSessions.push(startCookie);
+  const authorize = new URL(/** @type {string} */ (start.headers.get('location')));
+  editAuthorize?.(authorize);
+  // The provider's page has a form with a "username" field; the name becomes the ID token's sub.
+  const page = await fetch(authorize, {
+    method: 'POST', redirect: 'manual',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ username: person, claims: '' }),
+  });
+  assert.equal(page.status, 302, `the provider's sign-in page answered ${page.status}`);
+  const callbackUrl = new URL(/** @type {string} */ (page.headers.get('location')));
+  editCallback?.(callbackUrl);
+  const back = await fetch(callbackUrl, { redirect: 'manual', headers: sendCookie ? { Cookie: startCookie } : {} });
+  return { start, startCookie, authorize, callbackUrl, back };
+}
+
+const discovery = () => fetch(`${ISSUER}/.well-known/openid-configuration`).then((r) => r.json());
+const tokensOf = async (subject) => (await db.query(
+  `SELECT t.* FROM provider_tokens t JOIN provider_identities p ON p.user_id = t.user_id WHERE p.subject = $1`, [subject])).rows[0];
+
+// ---------------------------------------------------------------------------------------------
+// Part 1: the local provider (docker compose --profile auth up -d)
+// ---------------------------------------------------------------------------------------------
+
+test('start sends the browser to the provider with state, nonce and an S256 code challenge', { skip: NEEDS_PROVIDER }, async () => {
+  const start = await fetch(`${base}/auth/provider/start`, { redirect: 'manual' });
+  assert.equal(start.status, 302);
+  const cookie = cookieFrom(start);
+  startedSessions.push(cookie);
+  assert.match(start.headers.get('set-cookie') ?? '', /^sid=[A-Za-z0-9_-]{43}; Path=\/; HttpOnly; SameSite=Lax/,
+    'the pre-sign-in session needs the sid cookie, SameSite=Lax, so it comes back with the redirect from the provider');
+  const url = new URL(/** @type {string} */ (start.headers.get('location')));
+  assert.equal(`${url.origin}${url.pathname}`, `${ISSUER}/authorize`);
+  const p = url.searchParams;
+  assert.equal(p.get('response_type'), 'code');
+  assert.equal(p.get('client_id'), CLIENT_ID);
+  assert.equal(p.get('redirect_uri'), process.env.OIDC_REDIRECT_URI);
+  assert.match(p.get('scope') ?? '', /\bopenid\b/);
+  assert.ok((p.get('state') ?? '').length >= 32, 'a random state, at least 32 characters');
+  assert.ok((p.get('nonce') ?? '').length >= 32, 'a random nonce, at least 32 characters');
+  assert.equal(p.get('code_challenge_method'), 'S256', 'PKCE with S256, never plain');
+  assert.match(p.get('code_challenge') ?? '', /^[A-Za-z0-9_-]{43}$/, 'the code challenge is 43 base64url characters (a SHA-256)');
+  const saved = await db.query('SELECT state, nonce FROM provider_sign_ins WHERE session_id = $1',
+    [createHash('sha256').update(tokenOf(cookie)).digest('hex')]);
+  assert.equal(saved.rows[0]?.state, p.get('state'), 'the state is kept on the server, with the session');
+  assert.equal(saved.rows[0]?.nonce, p.get('nonce'), 'the nonce is kept on the server, with the session');
+});
+
+test('a sign-in with no page ends in an Errand session', { skip: NEEDS_PROVIDER }, async () => {
+  const person = newPerson();
+  const { startCookie, back } = await signInWithProvider(person);
+  assert.equal(back.status, 302, `the callback answered ${back.status}: ${await back.text()}`);
+  assert.equal(back.headers.get('location'), '/');
+  const cookie = cookieFrom(back);
+  assert.notEqual(tokenOf(cookie), tokenOf(startCookie), 'a sign-in must start a session with a new id');
+  assert.equal((await fetch(`${base}/tasks`, { headers: { Cookie: cookie } })).status, 200, 'the new session can read /tasks');
+  assert.equal((await fetch(`${base}/tasks`, { headers: { Cookie: startCookie } })).status, 401, 'the pre-sign-in session is not signed in');
+  const user = (await db.query(
+    'SELECT u.email, u.password_hash FROM provider_identities p JOIN users u ON u.id = p.user_id WHERE p.issuer = $1 AND p.subject = $2',
+    [ISSUER, person])).rows[0];
+  assert.ok(user, 'the provider account (issuer and sub) is linked to an Errand user');
+  assert.equal(user.email, `${person}@example.com`, 'the email comes from the ID token');
+  assert.equal(user.password_hash, null, 'a user who signs in with the provider has no password in Errand');
+  const tokens = await tokensOf(person);
+  assert.ok(tokens?.access_token && tokens.refresh_token && tokens.id_token, 'the three tokens are stored on the server');
+});
+
+test('the same person signing in again is the same Errand user', { skip: NEEDS_PROVIDER }, async () => {
+  const person = newPerson();
+  await signInWithProvider(person);
+  const second = await signInWithProvider(person);
+  assert.equal(second.back.status, 302);
+  const count = await db.query('SELECT count(*)::int AS n FROM provider_identities WHERE subject = $1', [person]);
+  assert.equal(count.rows[0].n, 1, 'one provider account, one Errand user');
+});
+
+test('a callback with a wrong state is refused', { skip: NEEDS_PROVIDER }, async () => {
+  const { back } = await signInWithProvider(newPerson(), { editCallback: (url) => url.searchParams.set('state', 'a-state-errand-never-made') });
+  assert.equal(back.status, 400);
+  assert.match(await back.text(), /state does not match/);
+});
+
+test('a callback with no session, or the same callback twice, is an unknown state', { skip: NEEDS_PROVIDER }, async () => {
+  const noCookie = await signInWithProvider(newPerson(), { sendCookie: false });
+  assert.equal(noCookie.back.status, 400);
+  assert.match(await noCookie.back.text(), /unknown state/, 'with no sid cookie, Errand has no saved state to compare');
+
+  const once = await signInWithProvider(newPerson());
+  assert.equal(once.back.status, 302);
+  const again = await fetch(once.callbackUrl, { redirect: 'manual', headers: { Cookie: once.startCookie } });
+  assert.equal(again.status, 400);
+  assert.match(await again.text(), /unknown state/, 'a state works once');
+});
+
+test('the provider refuses to swap a code without the PKCE verifier', { skip: NEEDS_PROVIDER }, async () => {
+  // Plays the attacker who caught the code on its way back: it has the code, not the verifier.
+  const { callbackUrl } = await signInWithProvider(newPerson(), { editCallback: (url) => url.searchParams.set('state', 'stop-errand-from-using-it') });
+  const { token_endpoint: tokenEndpoint } = await discovery();
+  const answer = await fetch(tokenEndpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      grant_type: 'authorization_code', code: /** @type {string} */ (callbackUrl.searchParams.get('code')),
+      redirect_uri: /** @type {string} */ (process.env.OIDC_REDIRECT_URI), client_id: CLIENT_ID,
+    }),
+  });
+  assert.equal(answer.status, 400);
+  const body = await answer.json();
+  assert.equal(body.error, 'invalid_grant');
+  assert.match(body.error_description, /code_verifier/);
+});
+
+test('an ID token with a nonce Errand did not make is refused', { skip: NEEDS_PROVIDER }, async () => {
+  const { back } = await signInWithProvider(newPerson(), { editAuthorize: (url) => url.searchParams.set('nonce', 'a-nonce-errand-never-made') });
+  assert.equal(back.status, 400);
+  assert.match(await back.text(), /nonce/);
+});
+
+test('a refresh gives new tokens, and the old refresh token is then refused', { skip: NEEDS_PROVIDER }, async () => {
+  const person = newPerson();
+  await signInWithProvider(person);
+  const before = await tokensOf(person);
+  // An hour from now the access token expires (expires_in 3600), so freshAccessToken must refresh.
+  const later = new Date(Date.now() + 3600 * 1000);
+  const access = await freshAccessToken(before.user_id, later);
+  const after1 = await tokensOf(person);
+  assert.equal(access, after1.access_token);
+  assert.notEqual(after1.access_token, before.access_token, 'a new access token');
+  assert.notEqual(after1.refresh_token, before.refresh_token, 'rotation: a new refresh token is stored');
+
+  const { token_endpoint: tokenEndpoint } = await discovery();
+  const old = await fetch(tokenEndpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: before.refresh_token, client_id: CLIENT_ID }),
+  });
+  assert.equal(old.status, 400, 'the provider refuses the old refresh token');
+  assert.equal((await old.json()).error, 'invalid_grant');
+
+  // And the stored one still works: an hour after that, the next refresh succeeds.
+  await freshAccessToken(before.user_id, new Date(later.getTime() + 3600 * 1000));
+  assert.notEqual((await tokensOf(person)).refresh_token, after1.refresh_token, 'the second refresh used the stored new token');
+});
+
+// ---------------------------------------------------------------------------------------------
+// Part 2: a fake provider inside this test, to send ID tokens with one thing wrong
+// ---------------------------------------------------------------------------------------------
+
+/** Starts a tiny provider that signs ID tokens with its own RSA key. */
+async function startFakeProvider() {
+  const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const other = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const jwk = { ...publicKey.export({ format: 'jwk' }), kid: 'fake', alg: 'RS256', use: 'sig' };
+  const codes = new Map();
+  const state = { mode: 'good', issuer: '', subject: '' };
+  const b64 = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  /** @param {Record<string, unknown>} claims @param {import('node:crypto').KeyObject} key */
+  const jwt = (claims, key) => {
+    const signed = `${b64({ alg: 'RS256', kid: 'fake', typ: 'JWT' })}.${b64(claims)}`;
+    return `${signed}.${sign('sha256', Buffer.from(signed), key).toString('base64url')}`;
+  };
+  const fake = http.createServer(async (req, res) => {
+    const url = new URL(req.url ?? '/', state.issuer);
+    const json = (status, body) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); };
+    if (url.pathname === '/fake/.well-known/openid-configuration') {
+      return json(200, {
+        issuer: state.issuer, authorization_endpoint: `${state.issuer}/authorize`, token_endpoint: `${state.issuer}/token`,
+        jwks_uri: `${state.issuer}/jwks`, response_types_supported: ['code'], subject_types_supported: ['public'],
+        id_token_signing_alg_values_supported: ['RS256'], code_challenge_methods_supported: ['S256'],
+      });
+    }
+    if (url.pathname === '/fake/jwks') return json(200, { keys: [jwk] });
+    if (url.pathname === '/fake/authorize') {
+      const code = randomBytes(16).toString('base64url');
+      codes.set(code, { nonce: url.searchParams.get('nonce'), clientId: url.searchParams.get('client_id') });
+      const back = new URL(/** @type {string} */ (url.searchParams.get('redirect_uri')));
+      back.searchParams.set('code', code);
+      back.searchParams.set('state', /** @type {string} */ (url.searchParams.get('state')));
+      res.writeHead(302, { Location: back.href });
+      return res.end();
+    }
+    if (url.pathname === '/fake/token') {
+      let text = '';
+      for await (const chunk of req) text += chunk;
+      const form = new URLSearchParams(text);
+      const saved = codes.get(form.get('code') ?? '');
+      if (!saved) return json(400, { error: 'invalid_grant' });
+      const now = Math.floor(Date.now() / 1000);
+      const claims = {
+        iss: state.mode === 'wrong-iss' ? 'http://127.0.0.1:1/someone-else' : state.issuer,
+        aud: state.mode === 'wrong-aud' ? 'another-app' : saved.clientId,
+        sub: state.subject, email: `${state.subject}@example.com`, nonce: saved.nonce,
+        iat: state.mode === 'expired' ? now - 7200 : now,
+        exp: state.mode === 'expired' ? now - 3600 : now + 3600,
+      };
+      return json(200, {
+        token_type: 'Bearer', access_token: randomBytes(16).toString('base64url'), expires_in: 3600,
+        id_token: jwt(claims, state.mode === 'other-key' ? other.privateKey : privateKey),
+      });
+    }
+    res.writeHead(404); res.end();
+  });
+  await new Promise((resolve) => fake.listen(0, '127.0.0.1', () => resolve(undefined)));
+  state.issuer = `http://127.0.0.1:${/** @type {import('node:net').AddressInfo} */ (fake.address()).port}/fake`;
+  return { state, close: () => fake.close() };
+}
+
+/** One sign-in against the fake provider, which needs no page. */
+async function signInWithFake() {
+  const start = await fetch(`${base}/auth/provider/start`, { redirect: 'manual' });
+  assert.equal(start.status, 302, `start answered ${start.status}: ${await start.text()}`);
+  const cookie = cookieFrom(start);
+  startedSessions.push(cookie);
+  const atProvider = await fetch(/** @type {string} */ (start.headers.get('location')), { redirect: 'manual' });
+  return fetch(/** @type {string} */ (atProvider.headers.get('location')), { redirect: 'manual', headers: { Cookie: cookie } });
+}
+
+test('the ID token is checked: signature, iss, aud and exp', async (t) => {
+  const fake = await startFakeProvider();
+  const realIssuer = process.env.OIDC_ISSUER;
+  process.env.OIDC_ISSUER = fake.state.issuer;
+  t.after(() => { process.env.OIDC_ISSUER = realIssuer; fake.close(); });
+
+  fake.state.subject = newPerson();
+  for (const [mode, words] of [['other-key', /signature/i], ['wrong-iss', /"iss"/], ['wrong-aud', /"aud"/], ['expired', /"exp"/]]) {
+    fake.state.mode = mode;
+    const back = await signInWithFake();
+    assert.equal(back.status, 400, `a token with ${mode} must be refused`);
+    assert.match(await back.text(), words, `the reason should name what was wrong (${mode})`);
+  }
+  fake.state.mode = 'good';
+  const good = await signInWithFake();
+  assert.equal(good.status, 302, `the same flow with a good token must work, so the refusals above were the checks: ${await good.clone().text()}`);
+});
