@@ -10,8 +10,8 @@ const here = fileURLToPath(new URL('.', import.meta.url));
 const results = readFileSync(new URL('results.md', import.meta.url), 'utf8');
 
 test('the usage report test passes', () => {
-  const run = spawnSync(process.execPath, ['--test', `${here}usage-report.test.js`], { encoding: 'utf8' });
-  assert.equal(run.status, 0, `usage-report.test.js still fails. Read the first failure:\n${run.stdout}`);
+  const run = spawnSync(process.execPath, ['--test', `${here}usage-report.check.js`], { encoding: 'utf8' });
+  assert.equal(run.status, 0, `usage-report.check.js still fails. Read the first failure:\n${run.stdout}`);
 });
 
 test('calls.json is unchanged: the fix is in the code, not in the data', () => {

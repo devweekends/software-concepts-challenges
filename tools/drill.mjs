@@ -11,7 +11,7 @@ import { existsSync } from 'node:fs';
 // Drills that start a broken copy of Errand, and the port each one uses.
 const PORTS = { 1: 3001 };
 // Drills that run a test file.
-const TEST_FILES = { 3: 'drill-3/generate-modes.test.js' };
+const TEST_FILES = { 3: 'drill-3/generate-modes.check.js' };
 
 const number = process.argv[2];
 if (!number || !(number in PORTS || number in TEST_FILES)) {

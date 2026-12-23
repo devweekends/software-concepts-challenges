@@ -1,4 +1,4 @@
-// drill-3/generate-modes.test.js
+// drill-3/generate-modes.check.js
 // Drill 3: a teammate's test file for Generate, run against the fake model API. One test fails
 // when the whole file runs, and passes when it runs alone. Find out why from the evidence:
 // the fake writes one line for every request it gets, with the mode it was in.

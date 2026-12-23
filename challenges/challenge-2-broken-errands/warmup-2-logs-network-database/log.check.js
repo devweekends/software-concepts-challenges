@@ -1,5 +1,5 @@
 // Run it from the project folder:
-//   node --env-file=.env --test challenges/challenge-2-broken-errands/warmup-2-logs-network-database/log.test.js
+//   node --env-file=.env --test challenges/challenge-2-broken-errands/warmup-2-logs-network-database/log.check.js
 // It adds one task, collects every log line Errand writes, and checks them.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';

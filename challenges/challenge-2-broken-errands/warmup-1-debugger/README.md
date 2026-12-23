@@ -31,7 +31,7 @@ node challenges/challenge-2-broken-errands/warmup-1-debugger/run.js
 The test says the same thing in its own words:
 
 ```
-node --test challenges/challenge-2-broken-errands/warmup-1-debugger/usage-report.test.js
+node --test challenges/challenge-2-broken-errands/warmup-1-debugger/usage-report.check.js
 ```
 
 ## Steps
@@ -59,4 +59,4 @@ Anyone who can connect to the inspector can run any code inside your program, wi
 
 ## If you are stuck
 
-The fixed file is in `restore/challenge-2/challenges/challenge-2-broken-errands/warmup-1-debugger/usage-report.js`. Read it only after you have paused on the seventh call yourself.
+The fixed file is in `restore/challenge-2/challenges/challenge-2-broken-errands/warmup-1-debugger/usage-report.js.answer`. Read it only after you have paused on the seventh call yourself.

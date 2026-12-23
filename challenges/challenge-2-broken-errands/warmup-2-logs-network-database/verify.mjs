@@ -10,8 +10,8 @@ const root = fileURLToPath(new URL('../../../', import.meta.url));
 const results = readFileSync(new URL('results.md', import.meta.url), 'utf8');
 
 test('the log tests pass', () => {
-  const run = spawnSync(process.execPath, ['--env-file=.env', '--test', 'challenges/challenge-2-broken-errands/warmup-2-logs-network-database/log.test.js'], { cwd: root, encoding: 'utf8' });
-  assert.equal(run.status, 0, `log.test.js fails. Read the first failure:\n${run.stdout}`);
+  const run = spawnSync(process.execPath, ['--env-file=.env', '--test', 'challenges/challenge-2-broken-errands/warmup-2-logs-network-database/log.check.js'], { cwd: root, encoding: 'utf8' });
+  assert.equal(run.status, 0, `log.check.js fails. Read the first failure:\n${run.stdout}`);
 });
 
 test('results.md has no placeholder left', () => {

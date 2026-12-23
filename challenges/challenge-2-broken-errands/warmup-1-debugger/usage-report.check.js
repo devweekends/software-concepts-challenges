@@ -1,4 +1,4 @@
-// Run it with: node --test challenges/challenge-2-broken-errands/warmup-1-debugger/usage-report.test.js
+// Run it with: node --test challenges/challenge-2-broken-errands/warmup-1-debugger/usage-report.check.js
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

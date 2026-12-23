@@ -29,7 +29,7 @@ Each place to change has a comment that starts with `TODO(logs)`. If you copied 
 
 | # | Do this | What you should see | Notes |
 |---|---|---|---|
-| 1 | `node --env-file=.env --test challenges/challenge-2-broken-errands/warmup-2-logs-network-database/log.test.js` | Four tests fail. The first says `adding a task wrote no log lines at all` | |
+| 1 | `node --env-file=.env --test challenges/challenge-2-broken-errands/warmup-2-logs-network-database/log.check.js` | Four tests fail. The first says `adding a task wrote no log lines at all` | |
 | 2 | [src/router.js](../../../src/router.js): run each request inside `withRequestId`, and write `request done` when the answer is sent. Replace `console.error` with `log.error` | | |
 | 3 | [src/controllers/tasks.js](../../../src/controllers/tasks.js) `create`: `log.warn` when the DTO refuses the body, `log.info` when it accepts it | | |
 | 4 | [src/services/tasks.js](../../../src/services/tasks.js) `createTask` and [src/repositories/tasks.js](../../../src/repositories/tasks.js) `insert`: one `log.info` each | | |
