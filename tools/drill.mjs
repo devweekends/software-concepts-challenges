@@ -7,13 +7,17 @@
 //   node tools/drill.mjs 3 --only "<test name>"   runs just that one test.
 //   node tools/drill.mjs 4     starts a copy of Errand on port 3001 and its own practice API on port 4011,
 //                              which sends its webhooks to that copy. Press Ctrl+C to stop both.
+//   node tools/drill.mjs 5     starts a copy of Errand on port 3001 with the inspector open on 127.0.0.1:9229,
+//                              so the VS Code debugger can attach to it. Press Ctrl+C to stop it.
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 
 // Drills that start a broken copy of Errand, and the port each one uses.
-const PORTS = { 1: 3001, 4: 3001 };
+const PORTS = { 1: 3001, 4: 3001, 5: 3001 };
 // Drills that also need their own practice API, and its port.
 const OWN_API = { 4: 4011 };
+// Drills whose copy starts with the inspector open, for the debugger.
+const INSPECT = { 5: '127.0.0.1:9229' };
 // Drills that run a test file.
 const TEST_FILES = { 3: 'drill-3/generate-modes.check.js' };
 
@@ -57,7 +61,11 @@ if (number in TEST_FILES) {
     console.log(`Drill ${number}: its own practice API runs on http://127.0.0.1:${apiPort} (delivery log: http://127.0.0.1:${apiPort}/deliveries).`);
   }
   console.log(`Drill ${number}: Errand with one fault starts on http://127.0.0.1:${port}. Its code is in ${folder}/. Press Ctrl+C to stop.`);
-  children.push(spawn(process.execPath, [`${folder}/src/server.js`], { stdio: 'inherit', env }));
+  if (number in INSPECT) {
+    console.log(`Drill ${number}: attach the debugger with "Attach to a program started with --inspect" (Run and Debug). Breakpoints go in ${folder}/src/.`);
+  }
+  const inspect = number in INSPECT ? [`--inspect=${INSPECT[number]}`] : [];
+  children.push(spawn(process.execPath, [...inspect, `${folder}/src/server.js`], { stdio: 'inherit', env }));
   for (const child of children) child.on('exit', (code) => { for (const other of children) other.kill(); process.exit(code ?? 0); });
   process.on('SIGINT', () => { for (const child of children) child.kill(); });
 }
