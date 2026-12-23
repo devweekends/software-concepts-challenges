@@ -10,11 +10,19 @@ If your copy was made before this challenge was added, run this in your copy (th
 
 ```
 git fetch template
-git checkout template/main -- challenges/challenge-3-fake-api fake contracts drill-3 test/generate.test.js test/generate-unit.test.js tools/contract-check.mjs tools/drill.mjs tools/restore.mjs restore src/practice-client.js
+git checkout template/main -- challenges/challenge-3-fake-api fake contracts drill-3 tools/contract-check.mjs tools/drill.mjs tools/restore.mjs tools/start-challenge.mjs restore src/practice-client.js
 git commit -m "Add the files of challenge 3"
 ```
 
 `src/practice-client.js` gains one line at the end (`export const practiceClient = { generate };`) and nothing else changes in it.
+
+## Start the challenge
+
+```
+node tools/start-challenge.mjs 3
+```
+
+It copies the two test files of this challenge into `test/` (they wait in `given/` until now, so that they do not run in earlier challenges). It never replaces a file that is already there.
 
 ## 101: words you need
 
@@ -72,7 +80,7 @@ A teammate's three tests for Generate, run against the fake. One fails when the 
 node tools/drill.mjs 3 --only "Generate charges 40 credits"
 ```
 
-The fake writes one line for each request it gets, with the mode it was in. Write a hypothesis and a prediction before you open `drill-3/generate-modes.test.js`, then find the line to change. Use the write-up template from challenge 2 (`challenges/challenge-2-broken-errands/write-up-template.md`), saved as `drill-3.md` in this folder.
+The fake writes one line for each request it gets, with the mode it was in. Write a hypothesis and a prediction before you open `drill-3/generate-modes.check.js`, then find the line to change. Use the write-up template from challenge 2 (`challenges/challenge-2-broken-errands/write-up-template.md`), saved as `drill-3.md` in this folder.
 
 <details><summary>Hint 1 (after 15 minutes)</summary>
 
