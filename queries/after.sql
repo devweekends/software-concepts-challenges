@@ -12,7 +12,7 @@ SELECT id AS seed_owner FROM users WHERE email = 'search-seed@example.com' \gset
 -- reads as one scan of the whole table. Errand itself runs with the default.
 SET max_parallel_workers_per_gather = 0;
 
--- Your threshold for the typo search (README step 5), for this psql session.
+-- Your threshold for the typo search (README step 5), for this psql session: change 0.3 to the one you chose.
 SET pg_trgm.word_similarity_threshold = 0.3;
 
 -- 1. Plain search.
