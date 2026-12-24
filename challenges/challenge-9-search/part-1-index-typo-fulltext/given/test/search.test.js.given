@@ -1,0 +1,140 @@
+// test/search.test.js (given in challenge 9)
+// The search: GET /tasks?q=...&mode=plain|typo|words, on the signed-in user's own tasks only.
+// The tests check results and plans, never times: a time depends on the laptop, a plan does not.
+// Each test file makes its own users and tasks, and deletes them at the end.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import pg from 'pg';
+import { startServer } from '../src/server.js';
+import { signedInUser, removeUsers } from './helpers/session.js';
+import { SEARCH_SQL } from '../src/repositories/search.js';
+
+let server;
+let base;
+let db;
+let owner;
+let other;
+
+// The owner's tasks. Every title starts with "search-test:" so you can find them in psql.
+const TITLES = [
+  'search-test: please receive the file from Sara',
+  'search-test: pay the gas bill',
+  'search-test: running late, tell the team I am running late',
+  'search-test: he runs late again',
+  'search-test: ran late to the bank',
+  'search-test: 100% of the boxes packed',
+  'search-test: 1000 boxes packed',
+];
+// Another user's tasks, which no search by the owner may ever return.
+const OTHER_TITLES = [
+  'search-test: receive the parcel for the neighbour',
+  'search-test: running late (someone else)',
+];
+
+before(async () => {
+  ({ server, base } = await startServer(0));
+  db = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  await db.connect();
+  owner = await signedInUser(base, { label: 'search' });
+  other = await signedInUser(base, { label: 'search-other' });
+  for (const title of TITLES) await db.query('INSERT INTO tasks (owner_id, title) VALUES ($1, $2)', [owner.id, title]);
+  for (const title of OTHER_TITLES) await db.query('INSERT INTO tasks (owner_id, title) VALUES ($1, $2)', [other.id, title]);
+});
+
+after(async () => {
+  await removeUsers(db, [owner?.id, other?.id]);
+  await db.end();
+  await new Promise((resolve) => server.close(resolve));
+});
+
+/** GET /tasks?q=<q>&mode=<mode> as the owner: the status and the titles found, in order. */
+async function search(q, mode, cookie = owner.cookie) {
+  const address = `${base}/tasks?q=${encodeURIComponent(q)}${mode ? `&mode=${mode}` : ''}`;
+  const response = await fetch(address, { headers: cookie ? { Cookie: cookie } : {} });
+  const body = await response.json();
+  return { status: response.status, body, titles: Array.isArray(body) ? body.map((task) => task.title) : [] };
+}
+
+/** Every node of a plan from EXPLAIN (FORMAT JSON), the top one first. */
+function nodesOf(plan) {
+  return [plan, ...(plan.Plans ?? []).flatMap(nodesOf)];
+}
+
+test('a search needs a session, and a mode Errand does not know gets 400', async () => {
+  assert.equal((await search('receive', 'plain', null)).status, 401);
+  const unknown = await search('receive', 'fuzzy');
+  assert.equal(unknown.status, 400, 'GET /tasks?q=receive&mode=fuzzy should get 400. Is the search wired into the list (README step 2)?');
+  assert.deepEqual(unknown.body, { errors: ['mode must be plain, typo or words'] });
+});
+
+test('the plain search finds the text anywhere in a title, in any case, and a % as itself', async () => {
+  const found = await search('RECEIVE', 'plain');
+  assert.equal(found.status, 200);
+  assert.deepEqual(found.titles, ['search-test: please receive the file from Sara']);
+  assert.deepEqual((await search('0%', 'plain')).titles, ['search-test: 100% of the boxes packed'], 'a % that the person typed is not a wildcard');
+  assert.deepEqual((await search('recieve', 'plain')).titles, [], 'the plain search does not forgive a typo: that is the typo search');
+});
+
+test('the trigram index on tasks.title exists (GIN, gin_trgm_ops)', async () => {
+  const { rows } = await db.query("SELECT indexname, indexdef FROM pg_indexes WHERE tablename = 'tasks' AND indexdef LIKE '%gin_trgm_ops%'");
+  assert.ok(rows.length > 0, 'no index on tasks uses gin_trgm_ops. Write it in db/migrations/011_trigram.sql, then run node tools/migrate.mjs (README step 4).');
+  assert.match(rows[0].indexdef, /USING gin \(title gin_trgm_ops\)/);
+});
+
+test('the plain search is planned as a Bitmap Index Scan on the trigram index', async () => {
+  const { rows: indexes } = await db.query("SELECT indexname FROM pg_indexes WHERE tablename = 'tasks' AND indexdef LIKE '%gin_trgm_ops%'");
+  assert.ok(indexes.length > 0, 'no trigram index yet (README step 4)');
+  // This test's few rows are too few for the planner to bother with an index: reading a few pages is
+  // cheaper. So, inside a transaction that is rolled back, it turns off the plans that need no
+  // trigram index (a Seq Scan, or an Index Scan of the primary key) and asks for the plan of the
+  // very SQL Errand runs. If the query can use the trigram index, it does; if it cannot, the plan
+  // is still a Seq Scan, marked disabled.
+  await db.query('BEGIN');
+  try {
+    await db.query('SET LOCAL enable_seqscan = off');
+    await db.query('SET LOCAL enable_indexscan = off');
+    const { rows } = await db.query(`EXPLAIN (FORMAT JSON) ${SEARCH_SQL.plain}`, [owner.id, '%receive%']);
+    const nodes = nodesOf(rows[0]['QUERY PLAN'][0].Plan);
+    const scan = nodes.find((node) => node['Node Type'] === 'Bitmap Index Scan');
+    assert.ok(scan, `the plan has no Bitmap Index Scan: ${nodes.map((node) => node['Node Type']).join(' > ')}`);
+    assert.ok(indexes.some((index) => index.indexname === scan['Index Name']), `the Bitmap Index Scan uses ${scan['Index Name']}, not the trigram index`);
+  } finally {
+    await db.query('ROLLBACK');
+  }
+});
+
+test('the typo search finds "recieve" in a title that says "receive", and not the gas bill', async () => {
+  const found = await search('recieve', 'typo');
+  assert.equal(found.status, 200, `the typo search answered ${found.status}: ${JSON.stringify(found.body)}. Read the error in the test output (README step 5).`);
+  assert.ok(found.titles.includes('search-test: please receive the file from Sara'), `"recieve" did not find the receive task. Found: ${JSON.stringify(found.titles)}. Is your threshold above 0.375?`);
+  assert.ok(!found.titles.includes('search-test: pay the gas bill'), 'the threshold is so low that "recieve" finds the gas bill');
+});
+
+test('the full-text column and its index exist (a generated tsvector, GIN)', async () => {
+  const { rows: columns } = await db.query(
+    "SELECT data_type, is_generated FROM information_schema.columns WHERE table_name = 'tasks' AND column_name = 'search'",
+  );
+  assert.equal(columns.length, 1, 'tasks has no column search. Write it in db/migrations/012_fulltext.sql, then run node tools/migrate.mjs (README step 4).');
+  assert.equal(columns[0].data_type, 'tsvector');
+  assert.equal(columns[0].is_generated, 'ALWAYS', 'search should be GENERATED ALWAYS AS (...) STORED, so it can never be out of date');
+  const { rows } = await db.query("SELECT indexdef FROM pg_indexes WHERE tablename = 'tasks' AND indexdef LIKE '%USING gin (search)%'");
+  assert.ok(rows.length > 0, 'no GIN index on tasks (search)');
+});
+
+test('"running late" finds every form of run, best match first, and not "ran"', async () => {
+  const found = await search('running late', 'words');
+  assert.equal(found.status, 200, `the words search answered ${found.status}: ${JSON.stringify(found.body)} (README step 6)`);
+  assert.deepEqual(found.titles, [
+    'search-test: running late, tell the team I am running late',
+    'search-test: he runs late again',
+  ], 'the title that says it twice ranks first; "ran" is another word to the English stemmer');
+});
+
+test("another user's tasks never appear, in any of the three searches", async () => {
+  for (const [q, mode] of [['receive', 'plain'], ['recieve', 'typo'], ['running late', 'words']]) {
+    const found = await search(q, mode);
+    assert.equal(found.status, 200, `${mode} answered ${found.status}`);
+    assert.ok(found.titles.length > 0, `${mode} "${q}" should find one of the owner's tasks`);
+    for (const title of OTHER_TITLES) assert.ok(!found.titles.includes(title), `${mode} "${q}" found another user's task: ${title}`);
+  }
+});

@@ -1,0 +1,7 @@
+-- Challenge 9: full-text search. The words of each title, stemmed, in a column of their own.
+
+-- TODO(search) step 4: add to tasks a column named search, of type tsvector,
+-- GENERATED ALWAYS AS (to_tsvector('english', title)) STORED. Postgres works the column out from the
+-- title and writes it with the row, every time the title is written, so it can never be out of date.
+
+-- TODO(search) step 4: a GIN index on that column, named tasks_search. Not CONCURRENTLY, as in 011.

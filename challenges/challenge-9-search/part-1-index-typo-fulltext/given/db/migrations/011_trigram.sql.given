@@ -1,0 +1,9 @@
+-- Challenge 9: trigram matching, for the plain search (ILIKE) and the typo search (<%).
+-- pg_trgm comes with Postgres. It is a trusted module: a user who may create objects in this
+-- database may install it, no superuser needed.
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+
+-- TODO(search) step 4: a GIN index on the trigrams of every title, named tasks_title_trgm:
+-- the table tasks, USING gin, on the column title with the operator class gin_trgm_ops.
+-- Write it without CONCURRENTLY: tools/migrate.mjs runs each file inside one transaction, and
+-- CREATE INDEX CONCURRENTLY cannot run inside one (the README says what CONCURRENTLY changes).
