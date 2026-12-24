@@ -1,0 +1,39 @@
+{
+  "about": "Version 1 of Errand's usage API: what the usage context promises every program that reads it. The schema subset of module 8: type, required, properties and enum. Under v1 a new field may be added; a field is never removed, renamed or given another type. That needs version 2, at /usage/v2/.",
+  "name": "usage",
+  "version": 1,
+  "request": {
+    "method": "GET",
+    "path": "/usage/v1/days/:date",
+    "signedIn": true,
+    "schema": {
+      "type": "object",
+      "required": ["date"],
+      "properties": {
+        "date": { "type": "string" }
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "schema": {
+      "type": "object",
+      "required": ["account", "date", "credits", "records", "state", "window"],
+      "properties": {
+        "account": { "type": "number" },
+        "date": { "type": "string" },
+        "credits": { "type": "number" },
+        "records": { "type": "number" },
+        "state": { "type": "string", "enum": ["open", "closed"] },
+        "window": {
+          "type": "object",
+          "required": ["from", "to"],
+          "properties": {
+            "from": { "type": "string" },
+            "to": { "type": "string" }
+          }
+        }
+      }
+    }
+  }
+}
