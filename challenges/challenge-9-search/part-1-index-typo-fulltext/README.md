@@ -24,7 +24,7 @@ Finish challenge 8 first (or `node tools/restore.mjs 8`), then:
 node tools/start-challenge.mjs 9
 ```
 
-It copies the tests `test/search.test.js` and two migrations, `db/migrations/011_trigram.sql` and `db/migrations/012_fulltext.sql`, into place. The course's plan named them 009 and 010; those numbers belong to challenge 7, so they are 011 and 012 here. **Do not run `node tools/migrate.mjs` until step 4**: a migration that has run never runs again, even after you finish it.
+It copies the tests `test/search.test.js` and two migrations, `db/migrations/011_trigram.sql` and `db/migrations/012_fulltext.sql`, into place. **Do not run `node tools/migrate.mjs` until step 4**: a migration that has run never runs again, even after you finish it.
 
 ## 101: words you need
 
@@ -77,7 +77,7 @@ Each place to change has a comment that starts with `TODO(search)`. Run the comm
 | 5 | The typo search: your threshold in `src/services/search.js`, the SQL in `src/repositories/search.js` | 6 pass, 2 fail: the words search, and the test that runs all three |
 | 6 | The words search: the SQL in `src/repositories/search.js` | All 8 pass |
 | 7 | Save the plans after (below) | `results/after.txt` with `Bitmap Index Scan` on each search |
-| 8 | `npm test` | Every test passes: `tests 120`, `pass 112`, `skipped 8` without the provider of challenge 6 running (its eight tests are skipped) |
+| 8 | `npm test` (stop the worker of challenge 7 first if it runs) | Every test passes: `tests 120`, `pass 112`, `skipped 8` without the provider of challenge 6 running (its eight tests are skipped) |
 | 9 | Try it: `npm start`, open http://127.0.0.1:3000, add a task "please receive the file from Sara", search `recieve` in each mode | Plain finds nothing, typos finds it, words finds nothing |
 | 10 | The drill (below) | |
 | 11 | `node --test challenges/challenge-9-search/part-1-index-typo-fulltext/verify.mjs` | Every check passes once `results.md` and `drill-9.md` are written |
@@ -193,7 +193,7 @@ Then:
 node tools/migrate.mjs
 ```
 
-On 200,004 rows this takes a few seconds (about 12 s on our laptop: 3.4 s for the trigram index, 7.9 s for the column, 0.5 s for its index s on our laptop). While a `CREATE INDEX` runs, it blocks every write to `tasks`: nobody can add a task until it is done. `CREATE INDEX CONCURRENTLY` does not block writes. It reads the table twice and waits for running transactions, so it takes longer, and it cannot run inside a transaction. `tools/migrate.mjs` runs each file inside one, so these migrations use the plain form. On a big table in production you would run a `CONCURRENTLY` index on its own, outside the migration tool.
+On 200,004 rows this takes a few seconds (about 12 s on our laptop: 3.4 s for the trigram index, 7.9 s for the column, 0.5 s for its index). While a `CREATE INDEX` runs, it blocks every write to `tasks`: nobody can add a task until it is done. `CREATE INDEX CONCURRENTLY` does not block writes. It reads the table twice and waits for running transactions, so it takes longer, and it cannot run inside a transaction. `tools/migrate.mjs` runs each file inside one, so these migrations use the plain form. On a big table in production you would run a `CONCURRENTLY` index on its own, outside the migration tool.
 
 If you ran `node tools/migrate.mjs` before you wrote these statements, 011 and 012 count as done and will not run again. Write the missing statements in a new file, `db/migrations/013_search_if_missing.sql` (with `IF NOT EXISTS`, as `restore/challenge-9/` shows), and migrate again.
 
@@ -258,7 +258,7 @@ Postgres is enough for Errand's search. Bigger needs (many languages, spelling s
 node tools/drill.mjs 9
 ```
 
-The first time, it makes a database of its own, `errand_drill_9`, with the copy's migrations and the 200,004 seeded tasks (about 40 s on our laptop s). Then it starts a copy of Errand on port 3002, its code in `drill-9/src/`, signs in as the copy's user and times a few searches from the outside. Then it stops the copy. Your own Errand and your own database are not touched. The database stays, so you can look at it:
+The first time, it makes a database of its own, `errand_drill_9`, with the copy's migrations and the 200,004 seeded tasks (about 40 s on our laptop). Then it starts a copy of Errand on port 3002, its code in `drill-9/src/`, signs in as the copy's user and times a few searches from the outside. Then it stops the copy. Your own Errand and your own database are not touched. The database stays, so you can look at it:
 
 ```
 docker compose exec db psql -U errand -d errand_drill_9
@@ -266,7 +266,7 @@ docker compose exec db psql -U errand -d errand_drill_9
 
 The copy's team says the trigram index is there. Your tool is `EXPLAIN`. Write a hypothesis and a prediction before you look for the cause, then write it up in `drill-9.md` in this folder, from the challenge 2 template. When you have fixed the copy's code, run `node tools/drill.mjs 9` again. When you are done: `node tools/drill.mjs 9 --remove` deletes the database.
 
-Your support during the drill is three questions only, the ones a mentor would ask: what do you see, what do you think, what will you check?
+This drill gives no prompt: start from the symptom, the timings the drill prints. Open the hints below only after 15 minutes.
 
 <details><summary>Hint 1 (after 15 minutes)</summary>
 

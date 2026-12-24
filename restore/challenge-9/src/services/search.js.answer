@@ -8,7 +8,7 @@ export const MODES = ['plain', 'typo', 'words'];
 // The typo search keeps a title when a word in it scores at least this much against the text
 // (word_similarity, from 0 to 1). pg_trgm's own default is 0.6, which misses `recieve` in
 // "please receive the file from Sara" (it scores 0.375). Lower lets in more typos, and more wrong matches.
-// My choice: 0.3, the default of similarity(). It finds `recieve` and, on the 200,001 seeded tasks, nothing else.
+// My choice: 0.3, the default of similarity(). It finds `recieve` and, on the 200,004 seeded tasks, nothing else.
 export const TYPO_THRESHOLD = 0.3;
 
 // A longer search is refused rather than sent to the database.
