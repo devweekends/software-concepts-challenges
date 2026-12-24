@@ -44,6 +44,13 @@ export function failingTests(output) {
   return [...output.slice(at).matchAll(/^\u2716 (.+?)(?: \([\d.]+ms\))?$/gm)].map((match) => match[1]).filter((name) => name !== 'failing tests:');
 }
 
+/** When a whole test file failed to load, the first error line says why (a missing file, a syntax error). */
+export function loadError(output, names) {
+  if (!names.some((name) => /\.test\.m?js$/.test(name))) return '';
+  const line = output.split('\n').find((text) => /^\s*(\w*Error|Error \[|\[Error)/.test(text) || /ENOENT|Cannot find module/.test(text));
+  return line ? `\n      ${line.trim().slice(0, 200)}` : '';
+}
+
 const countsText = (c) => `tests ${c.tests ?? '?'}, pass ${c.pass ?? '?'}, fail ${c.fail ?? '?'}, skipped ${c.skipped ?? 0}`;
 const firstLines = (text, n) => text.split('\n').filter((line) => line.trim() !== '').slice(0, n).map((line) => `      ${line}`).join('\n');
 
@@ -94,7 +101,7 @@ export async function runCapstone(pass, fail) {
     if (tests.status === 0 && counts.fail === 0) ok('npm-test', `(${countsText(counts)})`);
     else {
       const names = failingTests(tests.output);
-      fail('npm-test', `${tests.timedOut ? 'stopped after 10 minutes. ' : ''}${countsText(counts)}. Run npm test to see each failure.${names.length ? `\n${names.slice(0, 5).map((name) => `      failed: ${name}`).join('\n')}` : `\n${firstLines(tests.output.slice(-1500), 8)}`}`);
+      fail('npm-test', `${tests.timedOut ? 'stopped after 10 minutes. ' : ''}${countsText(counts)}. Run npm test to see each failure.${names.length ? `\n${names.slice(0, 5).map((name) => `      failed: ${name}`).join('\n')}` : `\n${firstLines(tests.output.slice(-1500), 8)}`}${loadError(tests.output, names)}`);
     }
   }
 
@@ -140,7 +147,7 @@ export async function runCapstone(pass, fail) {
     if (feature.status === 0 && counts.fail === 0 && (counts.pass ?? 0) > 0) ok('feature-tests', `(${own.length} file(s) of yours; ${countsText(counts)})`);
     else {
       const names = failingTests(feature.output);
-      fail('feature-tests', `${countsText(counts)}. Run node --env-file=.env --test ${own.join(' ')}${names.length ? `\n${names.slice(0, 5).map((name) => `      failed: ${name}`).join('\n')}` : ''}`);
+      fail('feature-tests', `${countsText(counts)}. Run node --env-file=.env --test ${own.join(' ')}${names.length ? `\n${names.slice(0, 5).map((name) => `      failed: ${name}`).join('\n')}` : ''}${loadError(feature.output, names)}`);
     }
   }
 
