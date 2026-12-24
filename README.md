@@ -46,6 +46,7 @@ Use `127.0.0.1` everywhere, not `localhost`, so every command and every page use
 | 7 | `challenges/challenge-7-worker` | 1 loop, 2 stop and lock, 3 kill test | Move Generate into a worker that claims jobs, checks state, sign-in, permission and credit before each step, keeps a lease and a checkpoint per step, stops safely, runs once behind a lock file, and passes a kill test at four crash points without charging twice |
 | 8 | `challenges/challenge-8-usage-contract` | 1 split and contract | Move usage counting into its own context with its own words and a translating layer, publish it as a versioned contract (`GET /usage/v1/days/:date`), and run a consumer's contract test that fails on a breaking change |
 | 9 | `challenges/challenge-9-search` | 1 index, typos, full text | Search your tasks three ways: make `ILIKE` fast with a trigram index, forgive typos with `word_similarity` and a threshold you choose, find word forms with ranked full-text search, and prove each with `EXPLAIN ANALYZE` before and after |
+| 10 | `challenges/challenge-10-capstone` | 1 plan and contract, 2 build it, 3 planted fault, 4 demo | The capstone: plan a feature that touches three modules with its contract and tests first, build it until one command passes, find the fault your mentor plants from evidence, and record a five-minute demo with one answer to your mentor's question |
 
 More challenges are added as the course goes on. Errand grows with them: a log, fakes, a background worker, sign-in, search.
 
@@ -99,6 +100,8 @@ It prints one line per check. Read the first `FAIL` line. The word after `FAIL` 
 
 Other failures use the name of the check (`database`, `migrations`, `practice-api`). They are the ones you learn to track down yourself in the next challenges.
 
+In challenge 10, `node tools/check.mjs --capstone` adds six more lines after these: `npm-test`, `kill-test`, `contract-verifier`, `secret-scan`, `feature-tests` and `demo-script`, then a `CAPSTONE:` score line. The README of challenge 10, part 2, says what each one runs.
+
 ## If you are stuck on a challenge
 
 You can rebuild Errand as it is at the end of an earlier challenge and keep going:
@@ -116,10 +119,12 @@ node tools/restore.mjs 0
 |---|---|---|
 | 3000 | Errand | `PORT` in `.env` |
 | 3001 | Errand with a fault, for the drills in challenges 1, 4, 5, 6 and 8 | `tools/drill.mjs` |
-| 3002 | A broken copy of Errand, for the faults of challenge 2 and drill 9 | `tools/fault.mjs`, `tools/drill.mjs` |
+| 3002 | A broken copy of Errand, for the faults of challenge 2 and drill 9; your own Errand with a mentor's pack (challenge 10) | `tools/fault.mjs`, `tools/drill.mjs` |
+| 3003 | Your Errand, started and stopped by the capstone check for the contract verifier (challenge 10) | `tools/capstone-check.mjs` |
 | 9229 | The Node inspector, for the debugger (`node --inspect`, and drill 5's copy) | `tools/drill.mjs` |
 | 4010 | The practice model API | `docker-compose.yml` |
 | 4020 | Your fake model API, in slow mode, for drill 7 (`node fake/model-api.js` also uses it) | `tools/drill.mjs` |
+| 4012 | The practice API of a mentor's pack, beside your Errand on 3002 (challenge 10) | `tools/drill.mjs` |
 | 8080 | The local identity provider of challenge 6 (only with `docker compose --profile auth up -d`), reached as `localhost` | `docker-compose.yml` |
 | 5432 | Postgres, on your computer only (`127.0.0.1`) | `ERRAND_DB_PORT` in `.env` |
 
@@ -162,11 +167,13 @@ The tests build their dates from the clock, so they do not go stale.
 | `src/` | Errand |
 | `db/migrations/` | Numbered SQL files. `node tools/migrate.mjs` applies the ones that have not run yet |
 | `test/` | The tests of Errand |
-| `tools/` | The setup check (`check.mjs`), the migration tool, the secret check and its test, the fault drill (`drill.mjs`), the restore tool, `reset-credits.mjs`, the contract tools of challenges 3 and 8, and the task seed of challenge 9 (`seed-tasks.mjs`) |
+| `tools/` | The setup check (`check.mjs`), the migration tool, the secret check and its test, the fault drill (`drill.mjs`), the restore tool, `reset-credits.mjs`, the contract tools of challenges 3 and 8, the task seed of challenge 9 (`seed-tasks.mjs`), and the capstone's checks (`capstone-check.mjs`, `secret-scan.mjs`, `check-demo.mjs`) |
 | `drill-1/` | A second copy of Errand with one fault, for challenge 1 |
 | `worker/`, `worker.js` | The worker of challenge 7: `node worker.js start`, `status`, `stop`, `cancel <job id>` |
 | `src/usage/` | The usage context of challenge 8: its SQL, its words, the translating layer and `GET /usage/v1/days/:date` |
 | `contracts/` | What Errand needs from the model API (challenge 3), the usage contract it publishes, and its consumers' files (challenge 8) |
+| `packs/` | Drill packs for challenge 10: `control/`, a pack with no fault; your mentor's pack goes next to it |
+| `.github/workflows/` | `capstone.yml`: the capstone check on GitHub, when you push the tag `capstone-1` |
 | `queries/` | The search queries of challenge 9, run in `psql` with `EXPLAIN (ANALYZE, BUFFERS)`, before and after the indexes |
 | `practice-api/` | The practice model API and its `Dockerfile` |
 | `.githooks/` | The pre-commit hook |
