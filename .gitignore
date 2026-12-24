@@ -2,3 +2,6 @@ node_modules/
 
 # Broken copies made by node tools/fault.mjs
 .faults/
+
+# The worker's lock file (challenge 7). It names a running process: never commit it.
+.worker.lock*

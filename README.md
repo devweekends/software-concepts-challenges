@@ -43,6 +43,7 @@ Use `127.0.0.1` everywhere, not `localhost`, so every command and every page use
 | 4 | `challenges/challenge-4-async-and-webhook` | 1 accept, verify, retry | Make Generate answer 202 at once, finish from a signed webhook checked on its raw bytes, ignore a repeated delivery, record usage, and retry a 429 with backoff and jitter |
 | 5 | `challenges/challenge-5-sign-in` | 1 accounts, sessions, owner checks | Store passwords as salted scrypt hashes, keep a server session behind an `HttpOnly` `SameSite` cookie with a new id at every sign-in, check the owner of every task, and stop Generate at 200 credits a day |
 | 6 | `challenges/challenge-6-sign-in-with` | 1 provider, state, PKCE | Add "Sign in with" a local identity provider through a maintained library, with `state`, `nonce` and PKCE, map the provider's `sub` to an Errand user, keep the tokens on the server and refresh them with rotation |
+| 7 | `challenges/challenge-7-worker` | 1 loop, 2 stop and lock, 3 kill test | Move Generate into a worker that claims jobs, checks state, sign-in, permission and credit before each step, keeps a lease and a checkpoint per step, stops safely, runs once behind a lock file, and passes a kill test at four crash points without charging twice |
 
 More challenges are added as the course goes on. Errand grows with them: a log, fakes, a background worker, sign-in, search.
 
@@ -115,6 +116,7 @@ node tools/restore.mjs 0
 | 3001 | Errand with a fault, for the drills in challenges 1, 4, 5 and 6 | `tools/drill.mjs` |
 | 9229 | The Node inspector, for the debugger (`node --inspect`, and drill 5's copy) | `tools/drill.mjs` |
 | 4010 | The practice model API | `docker-compose.yml` |
+| 4020 | Your fake model API, in slow mode, for drill 7 (`node fake/model-api.js` also uses it) | `tools/drill.mjs` |
 | 8080 | The local identity provider of challenge 6 (only with `docker compose --profile auth up -d`), reached as `localhost` | `docker-compose.yml` |
 | 5432 | Postgres, on your computer only (`127.0.0.1`) | `ERRAND_DB_PORT` in `.env` |
 
@@ -159,6 +161,7 @@ The tests build their dates from the clock, so they do not go stale.
 | `test/` | The tests of Errand |
 | `tools/` | The setup check (`check.mjs`), the migration tool, the secret check and its test, the fault drill (`drill.mjs`), the restore tool and `reset-credits.mjs` |
 | `drill-1/` | A second copy of Errand with one fault, for challenge 1 |
+| `worker/`, `worker.js` | The worker of challenge 7: `node worker.js start`, `status`, `stop`, `cancel <job id>` |
 | `practice-api/` | The practice model API and its `Dockerfile` |
 | `.githooks/` | The pre-commit hook |
 | `challenges/` | One folder per challenge, one subfolder per part |
