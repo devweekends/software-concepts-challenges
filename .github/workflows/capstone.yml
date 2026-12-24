@@ -25,7 +25,7 @@ jobs:
       - name: Get the repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          # The whole history: the part 1 check reads the order of your commits.
+          # The whole history, as on your laptop: part 1 checks the order of your commits from it.
           fetch-depth: 0
           persist-credentials: false
 
