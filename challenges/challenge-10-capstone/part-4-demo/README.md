@@ -30,7 +30,7 @@ Goal: five minutes on video that show your Errand doing the seven things of the 
 | 2 | `node tools/check-demo.mjs --script-only` | `PASS` for each of the seven items and for the total |
 | 3 | Rehearse once, with a timer. Write how long it took in `DEMO-SCRIPT.md`, and cut what ran over | |
 | 4 | Ask your mentor for your question (it can come with your pack), and write it and your answer in `DEFENCE.md`. A voice note or a labelled diagram with a link counts too; also write the limit of your answer in a sentence there | |
-| 5 | Record: stop your worker (`node worker.js stop`), then run `node tools/check.mjs --capstone` on camera first (it runs `npm test` inside it). After its `RESULT` line, start the provider (`docker compose --profile auth up -d`) and your worker (`node worker.js start`), then follow the script. Any recording tool on your laptop works; no paid service is needed | |
+| 5 | Record: stop your worker (`node worker.js stop`), then run `node tools/check.mjs --capstone` on camera first (it runs `npm test` inside it). After its `RESULT` line, start the provider (`docker compose --profile auth up -d`), start Errand with `npm start` in its own terminal if it is not running, and start your worker (`node worker.js start`) in another, then follow the script. Any recording tool on your laptop works; no paid service is needed | |
 | 6 | Put the link in `DEMO.md`, then `node tools/check-demo.mjs` | every line `PASS`, with `DEMO.md holds one link (the recording)` just before the `RESULT` line |
 | 7 | `node --test challenges/challenge-10-capstone/part-4-demo/verify.mjs` | Every check passes once `results.md` is written |
 
