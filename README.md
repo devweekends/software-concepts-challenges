@@ -45,6 +45,7 @@ Use `127.0.0.1` everywhere, not `localhost`, so every command and every page use
 | 6 | `challenges/challenge-6-sign-in-with` | 1 provider, state, PKCE | Add "Sign in with" a local identity provider through a maintained library, with `state`, `nonce` and PKCE, map the provider's `sub` to an Errand user, keep the tokens on the server and refresh them with rotation |
 | 7 | `challenges/challenge-7-worker` | 1 loop, 2 stop and lock, 3 kill test | Move Generate into a worker that claims jobs, checks state, sign-in, permission and credit before each step, keeps a lease and a checkpoint per step, stops safely, runs once behind a lock file, and passes a kill test at four crash points without charging twice |
 | 8 | `challenges/challenge-8-usage-contract` | 1 split and contract | Move usage counting into its own context with its own words and a translating layer, publish it as a versioned contract (`GET /usage/v1/days/:date`), and run a consumer's contract test that fails on a breaking change |
+| 9 | `challenges/challenge-9-search` | 1 index, typos, full text | Search your tasks three ways: make `ILIKE` fast with a trigram index, forgive typos with `word_similarity` and a threshold you choose, find word forms with ranked full-text search, and prove each with `EXPLAIN ANALYZE` before and after |
 
 More challenges are added as the course goes on. Errand grows with them: a log, fakes, a background worker, sign-in, search.
 
@@ -115,6 +116,7 @@ node tools/restore.mjs 0
 |---|---|---|
 | 3000 | Errand | `PORT` in `.env` |
 | 3001 | Errand with a fault, for the drills in challenges 1, 4, 5, 6 and 8 | `tools/drill.mjs` |
+| 3002 | A broken copy of Errand, for the faults of challenge 2 and drill 9 | `tools/fault.mjs`, `tools/drill.mjs` |
 | 9229 | The Node inspector, for the debugger (`node --inspect`, and drill 5's copy) | `tools/drill.mjs` |
 | 4010 | The practice model API | `docker-compose.yml` |
 | 4020 | Your fake model API, in slow mode, for drill 7 (`node fake/model-api.js` also uses it) | `tools/drill.mjs` |
@@ -160,11 +162,12 @@ The tests build their dates from the clock, so they do not go stale.
 | `src/` | Errand |
 | `db/migrations/` | Numbered SQL files. `node tools/migrate.mjs` applies the ones that have not run yet |
 | `test/` | The tests of Errand |
-| `tools/` | The setup check (`check.mjs`), the migration tool, the secret check and its test, the fault drill (`drill.mjs`), the restore tool, `reset-credits.mjs`, and the contract tools of challenges 3 and 8 |
+| `tools/` | The setup check (`check.mjs`), the migration tool, the secret check and its test, the fault drill (`drill.mjs`), the restore tool, `reset-credits.mjs`, the contract tools of challenges 3 and 8, and the task seed of challenge 9 (`seed-tasks.mjs`) |
 | `drill-1/` | A second copy of Errand with one fault, for challenge 1 |
 | `worker/`, `worker.js` | The worker of challenge 7: `node worker.js start`, `status`, `stop`, `cancel <job id>` |
 | `src/usage/` | The usage context of challenge 8: its SQL, its words, the translating layer and `GET /usage/v1/days/:date` |
 | `contracts/` | What Errand needs from the model API (challenge 3), the usage contract it publishes, and its consumers' files (challenge 8) |
+| `queries/` | The search queries of challenge 9, run in `psql` with `EXPLAIN (ANALYZE, BUFFERS)`, before and after the indexes |
 | `practice-api/` | The practice model API and its `Dockerfile` |
 | `.githooks/` | The pre-commit hook |
 | `challenges/` | One folder per challenge, one subfolder per part |
