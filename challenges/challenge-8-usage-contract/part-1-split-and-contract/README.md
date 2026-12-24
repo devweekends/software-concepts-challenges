@@ -72,10 +72,10 @@ The account is always the signed-in user, never a parameter in the address (`?ow
 
 ## The contract: version 1
 
-`contracts/usage-v1.json` says what `GET /usage/v1/days/:date` answers, in a small part of JSON Schema: `type`, `required`, `properties` (also inside a property) and `enum`. That is all the course uses, on purpose. One answer, for a day with two records of 40:
+`contracts/usage-v1.json` says what `GET /usage/v1/days/:date` answers, in a small part of JSON Schema: `type`, `required`, `properties` (also inside a property) and `enum`. That is all the course uses, on purpose. One real answer, for a user who pressed Generate twice that day (40 credits each):
 
 ```json
-{"account":7,"date":"2026-12-24","credits":80,"records":2,"state":"open","window":{"from":"2026-12-24T00:00:00.000Z","to":"2026-12-25T00:00:00.000Z"}}
+{"account":71,"date":"2026-12-24","credits":80,"records":2,"state":"open","window":{"from":"2026-12-24T00:00:00.000Z","to":"2026-12-25T00:00:00.000Z"}}
 ```
 
 | Field | What it is |
@@ -103,7 +103,7 @@ Each place to change in the new files has a comment that starts with `TODO(usage
 | 4 | [src/routes.js](../../../src/routes.js): the route (code below) | 8 pass, 2 fail: the rename test (step 6) and `only src/usage/ touches the usage table` |
 | 5 | Move the old callers behind the usage context (code below) | 9 pass, 1 fail |
 | 6 | [test/usage-contract.test.js](../../../test/usage-contract.test.js): the rename test (`TODO(usage)`) | All 10 pass |
-| 7 | `npm test` | Every test passes. Without the provider of challenge 6 running, its eight tests are skipped |
+| 7 | `npm test` | Every test passes: `tests 112`, `pass 104`, `skipped 8` without the provider of challenge 6 running (its eight tests are skipped) |
 | 8 | Run it: `npm start` in one terminal. In a second terminal: `node tools/verify-contract.mjs`, then `node tools/usage-dashboard.mjs <your email>` | `PASS dashboard: the credits of one day` and `RESULT: the provider keeps every consumer's contract`. The dashboard asks for your password (it does not show it as you type) and prints seven days |
 | 9 | Break it on purpose (below), then undo it | `FAIL` with `- $.credits`, an empty dashboard, and `BREAKING` from the compare tool |
 | 10 | The drill (below) | |
@@ -200,7 +200,7 @@ node tools/verify-contract.mjs
 node tools/usage-dashboard.mjs <your email>
 ```
 
-The contract test fails and says what differs: a line with `-` is a field the consumer needs and the answer does not have; a line with `+` is a field in the answer that the consumer's file does not list. Every test of your own still passes: the tasks side never reads `credits`. The dashboard prints each date with no number, and a total of 0. Nobody would see it until someone opened the dashboard. That is the rename of module 8's first chapter.
+The contract test fails and says what differs: a line with `-` is a field the consumer needs and the answer does not have; a line with `+` is a field in the answer that the consumer's file does not list. The dashboard prints each date with no number, and a total of 0. `npm test` fails only four tests, all in `test/usage-contract.test.js`, the ones that check the contract: nothing on the tasks side reads `credits`. Without those tests nobody would see it until someone opened the dashboard. That is the rename of module 8's first chapter.
 
 Now ask the course's rules about the same rename, in a copy of the contract:
 
@@ -214,7 +214,7 @@ Copy-Item contracts/usage-v1.json usage-renamed.json
 node tools/compare-schemas.mjs contracts/usage-v1.json usage-renamed.json response
 ```
 
-It says `BREAKING $.properties.credits: removed`: a rename is a remove and an add, and the remove breaks every consumer that reads the old name. Undo the rename in `src/usage/report.js`, delete `usage-renamed.json`, and run the contract test again: `PASS`.
+It says `BREAKING $.properties.credits: removed`: a rename is a remove and an add, and the remove breaks every consumer that reads the old name. Undo the rename in `src/usage/report.js`, delete `usage-renamed.json`, start Errand again, and run the contract test again: `PASS`.
 
 `tools/compare-schemas.mjs` uses the rules of code exercise 8.5. The response rules: a removed property, a changed type, or a required property that becomes optional is breaking; an added enum value is risky (a consumer may not know what to do with it); a new property is safe. The request rules go the other way: a new required property, an optional property that becomes required, a changed type or a removed enum value is breaking; a removed property is risky; a new optional property is safe.
 
