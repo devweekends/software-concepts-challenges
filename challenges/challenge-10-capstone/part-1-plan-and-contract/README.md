@@ -22,7 +22,7 @@ Finish challenge 9 first. If you have not, rebuild Errand as it is at the end of
 
 ```
 node tools/restore.mjs 9
-git add src db test tools worker worker.js contracts drill-3 challenges
+git add .gitignore src db test tools worker worker.js contracts drill-3 fake practice-api challenges
 git commit -m "Restore 9: Errand at the end of challenge 9"
 ```
 
@@ -94,6 +94,8 @@ If your feature adds a table, add a migration with the next free number (`014_..
 ## The example
 
 `node tools/restore.mjs 10` puts in a complete example feature, shared task lists (permissions from module 5, a contract from module 8, search from module 9): its plan, its contract `contracts/lists-v1.json`, its migration `014_shared_lists.sql`, its code and its tests `test/feature/shared-lists.test.js`. Read it after you have tried, to compare. Copying it is not the capstone: your mentor asks about **your** feature, and the example is in every learner's copy.
+
+**`restore 10` replaces your own files**: your `src/routes.js`, your `PLAN.md` and your `DEMO-SCRIPT.md` (yours are saved in `restore-backup/` first). To read the example without that, open its files in `restore/challenge-10/` (each ends in `.answer`), or run `restore 10` in a second clone of your repository.
 
 ## Results
 
