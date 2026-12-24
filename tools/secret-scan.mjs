@@ -6,7 +6,8 @@
 //   - a practice API key (pk_practice_ and 24 letters or digits, the shape of challenge 0),
 //   - a session cookie (sid= and the 43 characters of a session token, challenge 5),
 //   - a line that sets PRACTICE_API_KEY, PRACTICE_WEBHOOK_SECRET or POSTGRES_PASSWORD to a value,
-//   - the value itself of one of those settings in your own .env, anywhere.
+//   - the value itself of PRACTICE_API_KEY or PRACTICE_WEBHOOK_SECRET from your own .env, anywhere.
+//     (Not POSTGRES_PASSWORD: a short everyday word such as "password" would match ordinary text.)
 // The example values of .env.example are public, so they never count. It prints the file and the line,
 // never the value.
 import { execFileSync } from 'node:child_process';
@@ -67,7 +68,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     content: existsSync(path) ? readFileSync(path, 'latin1') : execFileSync('git', ['show', `:${path}`], { encoding: 'latin1' }),
   }));
   const example = envValues('.env.example');
-  const own = Object.fromEntries(Object.entries(envValues('.env')).filter(([name]) => SECRET_NAMES.includes(name)));
+  const OWN_VALUES = ['PRACTICE_API_KEY', 'PRACTICE_WEBHOOK_SECRET'];
+  const own = Object.fromEntries(Object.entries(envValues('.env')).filter(([name]) => OWN_VALUES.includes(name)));
   const problems = scanFiles(files, { examples: Object.values(example), own });
   if (problems.length === 0) {
     console.log(`PASS secret-scan: ${files.length} tracked files, no secret found`);
