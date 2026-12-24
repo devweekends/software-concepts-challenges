@@ -73,14 +73,14 @@ Each place to change has a comment that starts with `TODO(search)`. Run the comm
 | 1 | `node --env-file=.env --test test/search.test.js` | 8 tests, 0 pass. The first failure is `200 !== 400`: Errand still ignores `?q=` and answers the whole list |
 | 2 | Wire the search into the list and the page (code below) | 2 pass, 6 fail: no trigram index yet, no `search` column yet, and the typo and words searches answer `500 !== 200` (the test output says why: `TODO(search): choose TYPO_THRESHOLD`, `TODO(search): SEARCH_SQL.words is not written yet`) |
 | 3 | Seed 200,004 tasks, save the plans before any index (below) | `results/before.txt` with three `Seq Scan` plans |
-| 4 | Write the index in `011_trigram.sql` and the column and its index in `012_fulltext.sql`, then `node tools/migrate.mjs` | `applied 011_trigram.sql`, `applied 012_fulltext.sql`. Then 5 pass, 3 fail: the typo and words searches, and the test that runs all three |
+| 4 | Write the index in `011_trigram.sql` and the column and its index in `012_fulltext.sql`, then `node tools/migrate.mjs` | `applied 011_trigram.sql`, `applied 012_fulltext.sql`. Adding the stored column rewrites the whole table, and reads and writes wait while it runs (7.9 s of the migration in the recorded run). Then 5 pass, 3 fail: the typo and words searches, and the test that runs all three |
 | 5 | The typo search: your threshold in `src/services/search.js`, the SQL in `src/repositories/search.js` | 6 pass, 2 fail: the words search, and the test that runs all three |
 | 6 | The words search: the SQL in `src/repositories/search.js` | All 8 pass |
 | 7 | Save the plans after (below) | `results/after.txt` with `Bitmap Index Scan` on each search |
 | 8 | `npm test` (stop the worker of challenge 7 first if it runs) | Every test passes: `tests 120`, `pass 112`, `skipped 8` without the provider of challenge 6 running (its eight tests are skipped) |
 | 9 | Try it: `npm start`, open http://127.0.0.1:3000, add a task "please receive the file from Sara", search `recieve` in each mode | Plain finds nothing, typos finds it, words finds nothing |
 | 10 | The drill (below) | |
-| 11 | `node --test challenges/challenge-9-search/part-1-index-typo-fulltext/verify.mjs` | Every check passes once `results.md` and `drill-9.md` are written |
+| 11 | `node --test challenges/challenge-9-search/part-1-index-typo-fulltext/verify.mjs` | After step 7 the five code checks pass; the two for `results.md` and `drill-9.md` pass once you write them |
 
 ### Step 2: the search in the list and the page
 
@@ -246,7 +246,7 @@ It deletes them and runs `VACUUM FULL` on the table, so the space goes back to y
 
 ## The tests
 
-`test/search.test.js` checks results and plans, never times: a time depends on the laptop and on what else it is doing, a plan does not. Its test data is a few tasks, too few for Postgres to bother with an index (reading a few pages is cheaper). So the plan test turns off the plans that need no trigram index (a `Seq Scan`, an `Index Scan`), inside a transaction that it rolls back, and asks for the plan of the very SQL Errand runs (`SEARCH_SQL.plain`). If that SQL can use the trigram index, the plan says `Bitmap Index Scan`. If it cannot (the drill), it is still a `Seq Scan`. The real proof on 200,004 rows is your `results/after.txt`.
+`test/search.test.js` checks results and plans, never times: a time depends on the laptop and on what else it is doing, a plan does not. Its own test data is a few tasks, and whether your 200,004 seeded rows are still there depends on whether you ran `--remove`, so the planner's choice would change from one laptop to the next. So the plan test turns off the plans that need no trigram index (a `Seq Scan`, an `Index Scan`), inside a transaction that it rolls back, and asks for the plan of the very SQL Errand runs (`SEARCH_SQL.plain`). If that SQL can use the trigram index, the plan says `Bitmap Index Scan`. If it cannot (the drill), it is still a `Seq Scan`. The real proof on 200,004 rows is your `results/after.txt`.
 
 ## Tools you will meet elsewhere
 
