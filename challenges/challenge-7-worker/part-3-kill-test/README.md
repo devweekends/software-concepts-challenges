@@ -52,7 +52,7 @@ Remove-Item Env:CRASH_AT
 node worker.js start
 ```
 
-The first start prints `crash: ending the worker at after-charge (job <id>)` and ends. The job says `running`, and the practice API's log says it charged 40 credits. **Remove `CRASH_AT` before the next start** (the fourth line), or the worker kills itself again. The next start removes the stale lock, waits for the lease to run out (up to 30 seconds), claims the job again, and finishes it with `"replayed":true`: the same key got the same answer, with no second charge. Stop it with `node worker.js stop`. On macOS and Linux: `CRASH_AT=after-charge node worker.js start`, then `node worker.js start`.
+The first start prints `crash: ending the worker at after-charge (job <id>)` and ends. The job says `running`, and the practice API's log says it charged 40 credits. **Remove `CRASH_AT` before the next start** (the fourth line), or the worker kills itself again. The next start removes the stale lock, waits for the lease to run out and for its next 10-second look (up to 40 seconds), claims the job again, and finishes it with `"replayed":true`: the same key got the same answer, with no second charge. Stop it with `node worker.js stop`. On macOS and Linux: `CRASH_AT=after-charge node worker.js start`, then `node worker.js start`.
 
 ## The drill (15 minutes)
 
