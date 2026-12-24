@@ -19,6 +19,12 @@
 //                              starts a copy of Errand (drill-9/src/) on port 3002, times a few searches, and
 //                              stops the copy. The database stays, for EXPLAIN. Your own database is not touched.
 //   node tools/drill.mjs 9 --remove   deletes the database errand_drill_9 again.
+//   node tools/drill.mjs --pack <folder>   challenge 10: loads your mentor's pack (drill.env and data.sql) into a
+//                              database of its own (errand_pack, made the first time, then your migrations), and
+//                              starts YOUR Errand on port 3002 and your worker, with drill.env over your .env, and
+//                              a practice API of their own on 4012. They run until --stop. Your database is not touched.
+//   node tools/drill.mjs --stop    stops what --pack started. The database errand_pack stays.
+//   node tools/drill.mjs --reset   stops it and deletes the database errand_pack.
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -39,6 +45,155 @@ const WORKERS = { 7: 4020 };
 const CONTRACTS = { 8: { port: 3001, consumer: 'drill-8/consumers/invoice-export.json' } };
 // Drills that start a copy of Errand on a database of its own, filled with seeded tasks, and time its searches.
 const SEARCHES = { 9: { port: 3002, database: 'errand_drill_9' } };
+
+// Challenge 10: a mentor's drill pack. Faults in a pack are in settings, data or the environment, never in
+// code, so it is your own Errand and your own worker that run, on a database of their own.
+if (['--pack', '--stop', '--reset'].includes(process.argv[2])) {
+  const { openSync, mkdirSync, writeFileSync, rmSync } = await import('node:fs');
+  const { parseEnv } = await import('node:util');
+  const net = await import('node:net');
+  const { default: pg } = await import('pg');
+  const PACK = { port: 3002, apiPort: 4012, database: 'errand_pack', state: '.faults/pack' };
+  // drill.mjs sets these itself: the pack never chooses your port or your database.
+  const SET_HERE = ['PORT', 'DATABASE_URL'];
+  try { process.loadEnvFile('.env'); } catch { /* no .env file: the settings may already be in the environment */ }
+  if (!process.env.DATABASE_URL) {
+    console.error('FAILED: DATABASE_URL is not set. Make your .env file first: Copy-Item .env.example .env');
+    process.exit(1);
+  }
+  const packUrl = new URL(process.env.DATABASE_URL);
+  packUrl.pathname = `/${PACK.database}`;
+  const stateFile = `${PACK.state}/state.json`;
+  const readState = () => { try { return JSON.parse(readFileSync(stateFile, 'utf8')); } catch { return null; } };
+  const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (err) { return err.code === 'EPERM'; } };
+  const answers = (port) => new Promise((done) => {
+    const socket = net.connect({ host: '127.0.0.1', port, timeout: 1000 });
+    socket.once('connect', () => { socket.destroy(); done(true); });
+    socket.once('timeout', () => { socket.destroy(); done(false); });
+    socket.once('error', () => done(false));
+  });
+  const stop = () => {
+    const state = readState();
+    // Only the processes this tool started, by the ids it wrote down.
+    for (const [name, pid] of Object.entries(state?.pids ?? {})) {
+      if (alive(pid)) { try { process.kill(pid); console.log(`Pack: stopped ${name} (process ${pid}).`); } catch { /* already gone */ } }
+    }
+    if (state) writeFileSync(stateFile, JSON.stringify({ ...state, pids: {} }, null, 2));
+    return state;
+  };
+
+  if (process.argv[2] === '--stop') {
+    const state = stop();
+    console.log(state ? `Pack: stopped. Its database ${PACK.database} stays; start again with node tools/drill.mjs --pack ${state.folder}` : 'Pack: nothing was running.');
+    process.exit(0);
+  }
+  const admin = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  try { await admin.connect(); } catch (err) {
+    console.error(`FAILED: no answer from your database (${err.message}). Is it running? docker compose up -d`);
+    process.exit(1);
+  }
+  if (process.argv[2] === '--reset') {
+    stop();
+    await admin.query(`DROP DATABASE IF EXISTS ${PACK.database} WITH (FORCE)`);
+    await admin.end();
+    rmSync(PACK.state, { recursive: true, force: true });
+    console.log(`Pack: the database ${PACK.database} is deleted. Your own database is not touched.`);
+    process.exit(0);
+  }
+
+  // --pack <folder>
+  const folder = (process.argv[3] ?? '').replaceAll('\\', '/').replace(/\/$/, '');
+  if (!folder || !existsSync(`${folder}/drill.env`) || !existsSync(`${folder}/data.sql`)) {
+    console.error('Usage: node tools/drill.mjs --pack <folder>   (the folder holds drill.env and data.sql)');
+    process.exit(1);
+  }
+  const before = readState();
+  if (Object.values(before?.pids ?? {}).some(alive)) {
+    console.error(`FAILED: a pack is already running (from ${before.folder}). Stop it first: node tools/drill.mjs --stop`);
+    process.exit(1);
+  }
+  const packEnv = parseEnv(readFileSync(`${folder}/drill.env`, 'utf8'));
+  const refused = Object.keys(packEnv).filter((name) => SET_HERE.includes(name));
+  if (refused.length > 0) {
+    console.error(`FAILED: ${folder}/drill.env sets ${refused.join(' and ')}. drill.mjs sets those itself (port ${PACK.port}, database ${PACK.database}); ask your mentor for a new pack.`);
+    process.exit(1);
+  }
+  for (const port of [PACK.port, PACK.apiPort]) {
+    if (await answers(port)) {
+      console.error(`FAILED: something already answers on port ${port}. Stop it first (a fault copy of challenge 2, drill 9 or an earlier pack use 3002).`);
+      process.exit(1);
+    }
+  }
+
+  // The pack's own database: made once from data.sql (Errand at the end of challenge 9, with the pack's
+  // data), then your own migrations run on it, so your feature's tables are there too. Made once: a
+  // second --pack keeps it, and what you changed in it, until --reset.
+  const exists = (await admin.query('SELECT 1 FROM pg_database WHERE datname = $1', [PACK.database])).rowCount === 1;
+  if (exists && before?.folder && before.folder !== folder) {
+    console.error(`FAILED: ${PACK.database} was made from ${before.folder}. To load ${folder}, delete it first: node tools/drill.mjs --reset`);
+    process.exit(1);
+  }
+  if (!exists) {
+    await admin.query(`CREATE DATABASE ${PACK.database}`);
+    const db = new pg.Client({ connectionString: packUrl.href });
+    await db.connect();
+    // psql's own commands (lines that start with a backslash) are not SQL; the pg driver cannot run them.
+    const sql = readFileSync(`${folder}/data.sql`, 'utf8').split('\n').filter((line) => !line.startsWith('\\')).join('\n');
+    try { await db.query(sql); } catch (err) {
+      await db.end();
+      await admin.query(`DROP DATABASE IF EXISTS ${PACK.database} WITH (FORCE)`);
+      console.error(`FAILED: ${folder}/data.sql did not load (${err.message}). Ask your mentor.`);
+      process.exit(1);
+    }
+    await db.end();
+    console.log(`Pack: made the database ${PACK.database} from ${folder}/data.sql.`);
+  } else {
+    console.log(`Pack: the database ${PACK.database} is kept from the last time (to start again: node tools/drill.mjs --reset).`);
+  }
+  await admin.end();
+  const migrated = spawnSync(process.execPath, ['tools/migrate.mjs'], { env: { ...process.env, DATABASE_URL: packUrl.href }, encoding: 'utf8' });
+  console.log(`Pack: your migrations on ${PACK.database}: ${(migrated.stdout + migrated.stderr).trim().split('\n').join('; ')}`);
+  if (migrated.status !== 0) process.exit(1);
+
+  // Your settings (.env), then the pack's (drill.env) over them. An empty value means "not set".
+  const env = { ...process.env };
+  const api = {};
+  for (const [name, value] of Object.entries(packEnv)) {
+    if (name.startsWith('PACK_PRACTICE_')) api[name.replace('PACK_', '')] = value;
+    else env[name] = value;
+  }
+  env.PORT = String(PACK.port);
+  env.DATABASE_URL = packUrl.href;
+  delete env.NODE_TEST_CONTEXT;
+  for (const name of Object.keys(env)) if (env[name] === '') delete env[name];
+
+  mkdirSync(PACK.state, { recursive: true });
+  const log = (name) => openSync(`${PACK.state}/${name}.log`, 'w');
+  const start = (name, args, childEnv) => {
+    const child = spawn(process.execPath, args, { env: childEnv, stdio: ['ignore', log(name), log(`${name}.err`)], detached: true, windowsHide: true });
+    child.unref();
+    return child.pid;
+  };
+  const pids = {};
+  // The pack's own practice API: its webhooks go to the pack's Errand, and its credits are its own.
+  const apiEnv = { ...process.env, PORT: String(PACK.apiPort), PRACTICE_TEST_KEY: process.env.PRACTICE_API_KEY ?? '', PRACTICE_WEBHOOK_SECRET: process.env.PRACTICE_WEBHOOK_SECRET ?? '', ...api };
+  for (const name of Object.keys(apiEnv)) if (apiEnv[name] === '') delete apiEnv[name];
+  pids['practice API'] = start('practice-api', ['practice-api/server.js'], apiEnv);
+  pids.Errand = start('errand', ['src/server.js'], env);
+  pids.worker = start('worker', ['worker.js', 'start'], env);
+  writeFileSync(stateFile, JSON.stringify({ folder, started: new Date().toISOString(), pids }, null, 2));
+
+  // Wait up to 20 seconds for Errand to listen. A pack may stop it from starting: that is a symptom too.
+  let up = false;
+  for (let i = 0; i < 40 && !up; i++) { await new Promise((done) => setTimeout(done, 500)); up = await answers(PACK.port); }
+  const base = `http://127.0.0.1:${PACK.port}`;
+  console.log(`Pack ${folder}: your Errand ${up ? `answers on ${base}` : `does NOT answer on ${base} after 20 s`}; its worker and its own practice API (http://127.0.0.1:${PACK.apiPort}) run beside it.`);
+  for (const [name, pid] of Object.entries(pids)) console.log(`  ${name.padEnd(13)} process ${pid}, ${alive(pid) ? 'running' : 'NOT running'}`);
+  console.log(`Pack: its logs: ${PACK.state}/errand.log, worker.log, practice-api.log (and *.err.log)`);
+  console.log(`Pack: its database: docker compose exec db psql -U errand -d ${PACK.database}`);
+  console.log(`Pack: your own Errand, your database errand and your .env are not touched. Stop it: node tools/drill.mjs --stop`);
+  process.exit(0);
+}
 
 const number = process.argv[2];
 const ALL = [...Object.keys(PORTS), ...Object.keys(TEST_FILES), ...Object.keys(WORKERS), ...Object.keys(CONTRACTS), ...Object.keys(SEARCHES)];
