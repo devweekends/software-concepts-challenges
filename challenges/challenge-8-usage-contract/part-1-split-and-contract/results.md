@@ -4,7 +4,7 @@ Replace every line in angle brackets with your own output or words.
 
 ## The dashboard
 
-The output of `node tools/usage-dashboard.mjs <your email>`, after you pressed Generate at least once today:
+The output of `node tools/usage-dashboard.mjs <your email>`, after you pressed Generate at least once today and its answer came back. Generate only queues a job, so start the worker first (`node worker.js start` in its own terminal):
 
 ```
 <paste here>

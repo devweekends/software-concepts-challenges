@@ -66,7 +66,7 @@ The table keeps its old column names (`owner_id`, `generation_id`): renaming a c
 | 5 | The dashboard | Signs in, asks for the last seven days, prints the credits of each | [tools/usage-dashboard.mjs](../../../tools/usage-dashboard.mjs) |
 | 6 | You, before every change | `node tools/verify-contract.mjs` replays each consumer's requests against your Errand and checks each answer against what that consumer reads | [tools/verify-contract.mjs](../../../tools/verify-contract.mjs) |
 
-`src/usage/records.js`, `src/usage/index.js`, `src/usage/http.js` and the three tools are provided: read them. Code outside `src/usage/` imports from `src/usage/index.js` only, and no code outside `src/usage/` touches the `usage` table. A test checks both.
+`src/usage/records.js`, `src/usage/index.js`, `src/usage/http.js` and the three tools are provided: read them. Code outside `src/usage/` imports from `src/usage/index.js` only, and in the app's own code (`src/`, `worker/` and `worker.js`) nothing outside `src/usage/` touches the `usage` table. The tests and the tools, the kill test among them, still read the table to check results. A test checks both rules, over those app folders.
 
 The account is always the signed-in user, never a parameter in the address (`?owner=7`): module 5 showed what happens when the address picks whose data you get.
 

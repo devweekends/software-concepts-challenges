@@ -1,7 +1,7 @@
 // test/usage-contract.test.js (given in challenge 8)
 // The usage context and its contract: the translating layer, GET /usage/v1/days/:date, the published
 // contract (contracts/usage-v1.json), every consumer's file (contracts/consumers/), what the course's
-// rules say about a rename, and the boundary itself: only src/usage/ touches the usage table.
+// rules say about a rename, and the boundary itself: in the app code (src/, worker/, worker.js), only src/usage/ touches the usage table.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
