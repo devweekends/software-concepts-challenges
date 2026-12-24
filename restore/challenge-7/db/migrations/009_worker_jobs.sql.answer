@@ -32,8 +32,8 @@ CREATE TABLE job_steps (
   PRIMARY KEY (job_id, step)
 );
 
--- 3. The stop request: node worker.js stop writes the time here, and the worker looks at it at its
---    safe points. A row in the database works on every system, with no signals.
+-- 3. The stop request: node worker.js stop writes the time here, and the worker reads it when it
+--    looks for new work: when it starts, every 10 seconds and when a job ends. A row in the database works on every system, with no signals.
 --    The CHECK keeps it to one row.
 CREATE TABLE worker_control (
   id                boolean PRIMARY KEY DEFAULT true CHECK (id),
