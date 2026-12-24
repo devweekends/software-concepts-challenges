@@ -10,17 +10,20 @@
 //   node tools/restore.mjs 7    the end of challenge 7: everything in 6, plus the worker, its stop, its lock and the kill test
 //   node tools/restore.mjs 8    the end of challenge 8: everything in 7, plus usage behind its own context and contract
 //   node tools/restore.mjs 9    the end of challenge 9: everything in 8, plus search: trigram index, typos, full text
+//   node tools/restore.mjs 10   the end of challenge 10: everything in 9, plus the example feature, shared task lists
 // Read the answers after you have tried the challenge yourself. If you use a restore, say so.
 //
 // The answers are in restore/challenge-<n>/, laid out like the project, each file with .answer added to its
 // name so that no test runner runs it. A restore to n copies the answers of challenges 1 to n, in that order,
 // without the .answer ending. Files that a restore replaces are copied to
 // restore-backup/<time>/ first. Your results.md files and your fault write-ups are never touched.
+// Restore 10 is the one exception: it also puts the example's PLAN.md and DEMO-SCRIPT.md in place,
+// so that you can read a finished example. Yours are saved in restore-backup/<time>/ first.
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 
-const LAST = 9;
+const LAST = 10;
 const WHAT = {
   0: 'end of challenge 0: .env, .gitignore, the hook, Docker, migration 001',
   1: 'end of challenge 1: the above, plus priority through every layer',
@@ -32,6 +35,7 @@ const WHAT = {
   7: 'end of challenge 7: the above, plus the worker: claim, four checks, lease, checkpoints, stop, lock file and the kill test',
   8: 'end of challenge 8: the above, plus usage in its own context (src/usage/), the v1 contract, the translating layer and the contract tests',
   9: 'end of challenge 9: the above, plus search on your tasks: a trigram index for ILIKE, a typo search with a threshold, and full-text search with ranking',
+  10: 'end of challenge 10: the above, plus an example feature, shared task lists (permissions, a contract, search), its plan, tests and demo script. Copying it is not the capstone',
 };
 
 const target = process.argv[2];
