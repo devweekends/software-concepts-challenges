@@ -107,7 +107,7 @@ test('the typo search finds "recieve" in a title that says "receive", and not th
   const found = await search('recieve', 'typo');
   assert.equal(found.status, 200, `the typo search answered ${found.status}: ${JSON.stringify(found.body)}. Read the error in the test output (README step 5).`);
   assert.ok(found.titles.includes('search-test: please receive the file from Sara'), `"recieve" did not find the receive task. Found: ${JSON.stringify(found.titles)}. Is your threshold above 0.375?`);
-  assert.ok(!found.titles.includes('search-test: pay the gas bill'), 'the threshold is so low that "recieve" finds the gas bill');
+  assert.ok(!found.titles.includes('search-test: pay the gas bill'), '"recieve" finds the gas bill: is the search wired into the list (README step 2), or is your threshold too low?');
 });
 
 test('the full-text column and its index exist (a generated tsvector, GIN)', async () => {
@@ -135,6 +135,7 @@ test("another user's tasks never appear, in any of the three searches", async ()
     const found = await search(q, mode);
     assert.equal(found.status, 200, `${mode} answered ${found.status}`);
     assert.ok(found.titles.length > 0, `${mode} "${q}" should find one of the owner's tasks`);
+    assert.ok(!found.titles.includes('search-test: pay the gas bill'), `${mode} "${q}" found the gas bill: is the search wired into the list (README step 2)?`);
     for (const title of OTHER_TITLES) assert.ok(!found.titles.includes(title), `${mode} "${q}" found another user's task: ${title}`);
   }
 });
