@@ -1,0 +1,44 @@
+// test/feature/example.test.js (given in challenge 10): the shape of a feature test. It does not count
+// as one of yours: tools/check.mjs looks for at least one other test file in test/feature/.
+// Copy this file to a name of your own, such as test/feature/shared-lists.test.js, and replace the
+// one test below with yours. Write them before the feature (part 1): they fail until part 2.
+//
+// The shape, the same as the tests of challenges 5 to 9:
+//   - start your Errand in this process on a free port (startServer(0)), with its own users;
+//   - talk to it over HTTP, as a browser or another program would;
+//   - name in each test the module it proves (5 permissions, 8 the contract, 9 search, ...);
+//   - delete what you made at the end (removeUsers deletes a user and what the user owns).
+// If your feature adds a table, make its keys ON DELETE CASCADE, or removeUsers cannot delete the users.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import pg from 'pg';
+import { startServer } from '../../src/server.js';
+import { signedInUser, removeUsers, postJson } from '../helpers/session.js';
+
+let server;
+let base;
+let db;
+let alice;
+let bob;
+
+before(async () => {
+  ({ server, base } = await startServer(0));
+  db = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  await db.connect();
+  alice = await signedInUser(base, { label: 'example-alice' });
+  bob = await signedInUser(base, { label: 'example-bob' });
+});
+
+after(async () => {
+  await removeUsers(db, [alice?.id, bob?.id]);
+  await db.end();
+  await new Promise((resolve) => server.close(resolve));
+});
+
+test('module 5: a task of Alice\'s is "not found" for Bob (an example of the shape: it already passes)', async () => {
+  const made = await postJson(base, '/tasks', { title: 'example: Alice\'s task' }, alice.cookie);
+  assert.equal(made.status, 201);
+  const { id } = await made.json();
+  const asBob = await fetch(`${base}/tasks/${id}`, { headers: { Cookie: bob.cookie } });
+  assert.equal(asBob.status, 404);
+});
