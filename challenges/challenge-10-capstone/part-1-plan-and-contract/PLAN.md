@@ -4,7 +4,7 @@ Write this before any code, and commit it with your first feature test (README s
 
 ## The feature in one sentence
 
-<write here: who does what, and what they get. For example: "An owner shares a task list with another user, who can read it and search it but not change it.">
+<write here: who does what, and what they get. For example: "A user hands one of their tasks to another user, who then sees it in their own list and can find it with search.">
 
 ## The three modules it touches
 
@@ -23,6 +23,8 @@ The new answer that another program (or your own page) will read, written down b
 Contract file: <write here: contracts/your-name-v1.json>
 
 What it promises, in one or two sentences: <write here>
+
+What may change under v1, and what would need a v2: <write here, for example: a field may be added; none is removed, renamed or given another type>
 
 ## The tests
 

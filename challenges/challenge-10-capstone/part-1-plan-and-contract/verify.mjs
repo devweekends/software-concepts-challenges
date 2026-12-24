@@ -68,7 +68,7 @@ test('PLAN.md names at least three different modules from 1 to 9', () => {
 
 test('the contract file named in PLAN.md exists and keeps to the rules of module 8', () => {
   const named = /^Contract file:[^\n]*?(contracts\/[\w./-]+\.json)/m.exec(readText(PLAN))?.[1];
-  assert.ok(named, 'PLAN.md names no contract file. Write its path on the line "Contract file:", such as contracts/shared-lists-v1.json.');
+  assert.ok(named, 'PLAN.md names no contract file. Write its path on the line "Contract file:", such as contracts/my-feature-v1.json.');
   assert.ok(existsSync(`${root}${named}`), `${named} is named in PLAN.md but does not exist. Write it (README step 3).`);
   let contract;
   try { contract = JSON.parse(readText(named)); } catch (err) { assert.fail(`${named} is not valid JSON: ${err.message}`); }

@@ -50,12 +50,14 @@ It must touch at least three of modules 1 to 9, use what those modules taught, a
 
 | Feature | Modules |
 |---|---|
-| Shared task lists: an owner shares a list, others may read and search it | 5 permissions, 8 a contract, 9 search |
-| A daily usage report another team reads, with a CSV export | 8 a contract, 5 only your own usage, 3 a test with the fake |
+| Hand a task to another user, who then sees it in their own list and finds it with search | 5 permissions, 1 a field through every layer, 9 search |
+| A history of the Generate answers of one task, which another program reads | 5 only your own tasks, 8 a new contract, 3 tests that make the answers with the fake |
 | Generate for many tasks at once, through the worker, within the credit limit | 4 async, 7 the worker, 5 the limit |
-| Sign-in with the provider shows where each task came from | 6 the provider, 1 a field through every layer, 2 logs |
+| Sign-in with the provider shows where each task came from | 6 the provider, 1 a field through every layer, 5 only the owner sees it |
 
-Copying one of these is fine; copying the example feature's code is not (see "The example" below).
+The course's own example feature, shared task lists, is not in this table on purpose. It is in every learner's copy (see "The example" below), so read it to see the shape, and do not submit it. Choosing an idea from the table is fine, as long as the plan, the contract, the code and the tests are your own. A new contract must not be `contracts/usage-v1.json` with its names changed.
+
+Every module in your plan needs a test that runs in the capstone workflow on GitHub, where only the database and the practice API run. The provider does not run there, so the provider tests of challenge 6 skip. Test module 6 the way the ninth new test of challenge 6 does: with a fake provider inside the test file.
 
 <details><summary>Hint 1</summary>
 
@@ -78,14 +80,34 @@ Write the contract of the one new answer first. The rest of the plan follows fro
 | # | Do this | What you should see |
 |---|---|---|
 | 1 | Choose a feature (above) | |
-| 2 | Fill in `PLAN.md` in this folder: the feature in one sentence, the three modules, the contract file, the tests, what is out | `PLAN.md` with no line in angle brackets |
+| 2 | Fill in `PLAN.md` in this folder: the feature in one sentence, the three modules, the contract file, what it promises and what may change under v1, the tests, what is out | `PLAN.md` with no line in angle brackets |
 | 3 | Write the contract, in the format of `contracts/usage-v1.json`: `contracts/<your name>-v1.json`, with a `request` and a `response`, each with a `schema` that uses only `type`, `required`, `properties` and `enum` (module 8's subset) | `node tools/compare-schemas.mjs contracts/<yours> contracts/<yours> response` prints `RESULT: nothing breaking or risky.` |
-| 4 | Copy `test/feature/example.test.js` to a name of your own, such as `test/feature/shared-lists.test.js`, and write your tests in it: one or more per module of your plan, each naming its module | |
-| 5 | Commit the plan, the contract and your tests, **before any change under `src/`**: `git add <the four files by name>`, `git commit -m "Plan, contract and tests of <your feature>"` | `git log --oneline -3 --name-only` shows them |
+| 4 | Copy `test/feature/example.test.js` to a name of your own that ends in `.test.js`, such as `test/feature/my-feature.test.js`, and write your tests in it: one or more per module of your plan, each naming its module. One of them checks a real answer against your contract file (see "Check your contract in a test" below) | |
+| 5 | Commit the plan, the contract and your tests, **before any change under `src/`**: `git add <the four files by name>`, `git commit -m "Plan, contract and tests of <your feature>"` | `git log --oneline -5 --name-only` shows them |
 | 6 | `node --env-file=.env --test "test/feature/**/*.test.js"` | Your tests fail, and the first failure says the feature is missing (a `404 !== 201` for a route that does not exist, for example), not that the test is wrong |
 | 7 | `node --test challenges/challenge-10-capstone/part-1-plan-and-contract/verify.mjs` | Every check passes once `results.md` is written |
 
 The order of step 5 is checked from your Git history (`challenges/challenge-10-capstone/plan-history.mjs`): no commit from the first commit with `PLAN.md` filled in to the first commit that adds your feature test (both included) may change `src/`. Part 2's check then looks the other way: `src/` must have changed since, because the feature is built after its plan. A check of history can be fooled; it is there to keep the habit honest, not to catch anyone.
+
+## Check your contract in a test
+
+The `contract-verifier` line of the one command (part 2) checks only the dashboard's contract from challenge 8, `contracts/consumers/dashboard.json`. It never reads your contract file. So write one test that calls your new route and compares the real answer with your contract, whatever modules your feature uses. `differences()` from `tools/verify-contract.mjs` (challenge 8) lists how an answer differs from a schema, and an item with `fails` breaks the promise. These are the lines, with your own file and route in place of `my-feature`. The end of `test/feature/example.test.js` has them too, commented out:
+
+```js
+import { readFileSync } from 'node:fs';
+import { differences } from '../../tools/verify-contract.mjs';
+
+const contract = JSON.parse(readFileSync(new URL('../../contracts/my-feature-v1.json', import.meta.url), 'utf8'));
+
+test('module 8: GET /my-feature/v1 keeps the promise of contracts/my-feature-v1.json', async () => {
+  const answer = await fetch(`${base}/my-feature/v1`, { headers: { Cookie: alice.cookie } });
+  assert.equal(answer.status, contract.response.status);
+  const broken = differences(contract.response.schema, await answer.json()).filter((item) => item.fails);
+  assert.deepEqual(broken, [], `the answer breaks the contract: ${JSON.stringify(broken)}`);
+});
+```
+
+Name the file `<something>.test.js`, not `.mjs`: `npm test` runs only files that end in `.test.js`.
 
 ## Your feature's tables
 
@@ -93,7 +115,7 @@ If your feature adds a table, add a migration with the next free number (`014_..
 
 ## The example
 
-`node tools/restore.mjs 10` puts in a complete example feature, shared task lists (permissions from module 5, a contract from module 8, search from module 9): its plan, its contract `contracts/lists-v1.json`, its migration `014_shared_lists.sql`, its code and its tests `test/feature/shared-lists.test.js`. Read it after you have tried, to compare. Copying it is not the capstone: your mentor asks about **your** feature, and the example is in every learner's copy.
+`node tools/restore.mjs 10` puts in the course's complete example feature, shared task lists (permissions from module 5, a contract from module 8, search from module 9): its plan, its contract `contracts/lists-v1.json`, its migration `014_shared_lists.sql`, its code and its tests `test/feature/shared-lists.test.js`. Read it after you have tried, to compare, and do not submit it. Copying it is not the capstone: your mentor asks about **your** feature, and the example is in every learner's copy.
 
 **`restore 10` replaces your own files**: your `src/routes.js`, your `PLAN.md` and your `DEMO-SCRIPT.md` (yours are saved in `restore-backup/` first). To read the example without that, open its files in `restore/challenge-10/` (each ends in `.answer`), or run `restore 10` in a second clone of your repository.
 
