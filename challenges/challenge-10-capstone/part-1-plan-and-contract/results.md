@@ -10,7 +10,7 @@ The feature in one sentence (the same as in `PLAN.md`):
 
 ## The tests fail, for the right reason
 
-The summary lines of `node --env-file=.env --test test/feature/` (your tests, before any feature code), and the first failure:
+The summary lines of `node --env-file=.env --test "test/feature/**/*.test.js"` (your tests, before any feature code), and the first failure:
 
 ```
 <paste here>

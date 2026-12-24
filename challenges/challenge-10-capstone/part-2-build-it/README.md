@@ -37,7 +37,7 @@ A failing feature test turns two lines red, `npm-test` and `feature-tests`, beca
 
 | # | Do this | What you should see |
 |---|---|---|
-| 1 | Build the feature, one module at a time, and run `node --env-file=.env --test test/feature/` after each | One more test passes each time |
+| 1 | Build the feature, one module at a time, and run `node --env-file=.env --test "test/feature/**/*.test.js"` after each | One more test passes each time |
 | 2 | `npm test` (your own worker stopped) | Every test passes; the provider's eight skip without the provider |
 | 3 | `node tools/check.mjs --capstone` | Every line passes except `demo-script` |
 | 4 | Commit your feature: by file name, never `git add .` | |

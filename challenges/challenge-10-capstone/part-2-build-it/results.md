@@ -4,7 +4,7 @@ Replace every line in angle brackets with your own output or words.
 
 ## Your tests pass
 
-The summary lines of `node --env-file=.env --test test/feature/`:
+The summary lines of `node --env-file=.env --test "test/feature/**/*.test.js"`:
 
 ```
 <paste here>
