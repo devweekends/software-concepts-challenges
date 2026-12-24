@@ -11,8 +11,10 @@
 //                              so the VS Code debugger can attach to it. Press Ctrl+C to stop it.
 //   node tools/drill.mjs 6     starts a copy of Errand on port 3001 that signs in with the local provider
 //                              (start it first: docker compose --profile auth up -d). Press Ctrl+C to stop it.
+//   node tools/drill.mjs 7     starts a copy of the worker (drill-7/) and your fake model API on port 4020 in
+//                              slow mode. Stop your own worker first. Press Ctrl+C to stop both.
 import { spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 
 // Drills that start a broken copy of Errand, and the port each one uses.
 const PORTS = { 1: 3001, 4: 3001, 5: 3001, 6: 3001 };
@@ -24,10 +26,12 @@ const INSPECT = { 5: '127.0.0.1:9229' };
 const PROVIDER = { 6: true };
 // Drills that run a test file.
 const TEST_FILES = { 3: 'drill-3/generate-modes.check.js' };
+// Drills that start a copy of the worker, and the port of the fake model API it calls.
+const WORKERS = { 7: 4020 };
 
 const number = process.argv[2];
-if (!number || !(number in PORTS || number in TEST_FILES)) {
-  console.error(`Usage: node tools/drill.mjs <number>   (available drills: ${[...Object.keys(PORTS), ...Object.keys(TEST_FILES)].join(', ')})`);
+if (!number || !(number in PORTS || number in TEST_FILES || number in WORKERS)) {
+  console.error(`Usage: node tools/drill.mjs <number>   (available drills: ${[...Object.keys(PORTS), ...Object.keys(TEST_FILES), ...Object.keys(WORKERS)].sort().join(', ')})`);
   process.exit(1);
 }
 try { process.loadEnvFile('.env'); } catch { /* no .env file: the settings may already be in the environment */ }
@@ -36,7 +40,41 @@ if (!process.env.DATABASE_URL) {
   process.exit(1);
 }
 
-if (number in TEST_FILES) {
+if (number in WORKERS) {
+  // Your own worker would claim the job before the copy does, so it must not run.
+  let lock = null;
+  try { lock = JSON.parse(readFileSync('.worker.lock', 'utf8')); } catch { /* no lock file: no worker */ }
+  let alive = false;
+  try { if (lock?.pid) { process.kill(lock.pid, 0); alive = true; } } catch (err) { alive = err.code === 'EPERM'; }
+  if (alive) {
+    console.error(`FAILED: your own worker is running (process ${lock.pid}). Stop it first: node worker.js stop`);
+    process.exit(1);
+  }
+  const folder = `drill-${number}`;
+  if (!existsSync(`${folder}/worker.js`) || !existsSync('fake/model-api.js')) {
+    console.error(`FAILED: ${folder}/worker.js or fake/model-api.js is missing. Run this from the project folder.`);
+    process.exit(1);
+  }
+  // Your fake from challenge 3, in slow mode: each answer takes 50 seconds. It writes the charge down
+  // before it waits, as the real API does.
+  const { startFakeModelApi } = await import(new URL(`../fake/model-api.js`, import.meta.url).href);
+  const fake = await startFakeModelApi({ port: WORKERS[number], slowMs: 50000, log: (line) => console.log(line) });
+  fake.setMode('slow');
+  console.log(`Drill ${number}: your fake model API runs on ${fake.url} in slow mode (50 seconds an answer). Its charges: curl.exe -s ${fake.url}/__calls`);
+  console.log(`Drill ${number}: a copy of the worker starts now. Its code is in ${folder}/. Press Generate once on one of your tasks, in Errand.`);
+  console.log(`Drill ${number}: the jobs table: docker compose exec db psql -U errand -d errand -c "SELECT id, status, attempts, lease_expires_at, now() FROM jobs ORDER BY id DESC LIMIT 3;"`);
+  console.log(`Drill ${number}: press Ctrl+C to stop the copy and the fake.`);
+  const child = spawn(process.execPath, [`${folder}/worker.js`, 'start'], {
+    stdio: 'inherit',
+    env: {
+      ...process.env, PRACTICE_API_URL: fake.url, PRACTICE_API_KEY: fake.key,
+      WORKER_LOCK_FILE: `${folder}/.worker.lock`, PRACTICE_TIMEOUT_MS: '120000',
+    },
+  });
+  child.on('exit', async (code) => { await fake.close(); process.exit(code ?? 0); });
+  // Ctrl+C reaches the copy too (it shares this terminal); it stops after its running step.
+  process.on('SIGINT', () => {});
+} else if (number in TEST_FILES) {
   const only = process.argv[3] === '--only' ? process.argv[4] : null;
   const args = ['--test', ...(only ? ['--test-name-pattern', only] : []), TEST_FILES[number]];
   console.log(`Drill ${number}: node ${args.map((a) => (a.includes(' ') ? `"${a}"` : a)).join(' ')}`);
