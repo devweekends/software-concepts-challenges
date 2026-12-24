@@ -1,0 +1,6 @@
+# A mentor's pack is private: it holds the planted fault. Git ignores every folder here
+# except control/ (the pack with no fault) and this folder's own two files. Never git add -f a pack.
+/*
+!/.gitignore
+!/README.md
+!/control/
