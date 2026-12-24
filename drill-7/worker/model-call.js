@@ -38,8 +38,8 @@ export async function callModel(job, key, signal) {
       // Either one ends the wait: the job's own signal (cancel, stop now) or the time limit.
       signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
     });
-    // The request was sent and the API has charged for it. The answer is not read yet.
-    crashIf('after-charge', job);
+    // The request was sent and the API has charged for it (a 2xx). The answer is not read yet.
+    if (response.ok) crashIf('after-charge', job);
     const body = await response.json().catch(() => ({}));
     if (response.ok) {
       return { answerId: body.id, text: body.text, creditsCharged: body.creditsCharged, replayed: response.headers.get('idempotency-replayed') === 'true' };
@@ -60,6 +60,9 @@ export async function callModel(job, key, signal) {
       await sleep(wait, undefined, { signal });
       continue;
     }
+    // Another 4xx (a wrong key, a key used with another prompt) will not get better by trying again.
+    if (response.status < 500) throw new StepRefused('practice API', `it answered ${response.status}: ${body.error ?? 'no error message'}`);
+    // A 5xx may pass. The job is tried again when its lease runs out (see whenItFails in loop.js).
     throw new Error(`the practice API answered ${response.status}: ${body.error ?? 'no error message'}`);
   }
 }
