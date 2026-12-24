@@ -47,6 +47,7 @@ export function checkScript(text) {
   }
   const lines = [];
   let total = 0;
+  let timed = 0;
   for (const [number, item] of Object.entries(ITEMS)) {
     const row = rows.get(Number(number));
     if (!row) { lines.push({ ok: false, text: `item ${number} (${item}) has no row in the table. Put the row back.` }); continue; }
@@ -55,9 +56,11 @@ export function checkScript(text) {
     else if (time === null) lines.push({ ok: false, text: `item ${number} (${item}): its time "${row.time}" is not minutes and seconds, such as 0:40` });
     else if (time === 0) lines.push({ ok: false, text: `item ${number} (${item}): its time is 0:00. Every item needs some time on screen` });
     else lines.push({ ok: true, text: `item ${number} (${item}), ${minutes(time)}` });
-    if (time !== null) total += time;
+    if (time !== null) { total += time; timed++; }
   }
-  if (total > LIMIT_SECONDS) lines.push({ ok: false, text: `the times add up to ${minutes(total)}, over the limit of ${minutes(LIMIT_SECONDS)}. Cut the longest items` });
+  // The total is checked once every item has a time.
+  if (timed < Object.keys(ITEMS).length) { /* the lines above say which times are missing */ }
+  else if (total > LIMIT_SECONDS) lines.push({ ok: false, text: `the times add up to ${minutes(total)}, over the limit of ${minutes(LIMIT_SECONDS)}. Cut the longest items` });
   else lines.push({ ok: true, text: `the times add up to ${minutes(total)}, within ${minutes(LIMIT_SECONDS)}` });
   return { lines, total, ok: lines.every((line) => line.ok) };
 }
