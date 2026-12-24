@@ -35,13 +35,16 @@ for (const heading of ['Symptom', 'Hypothesis', 'Cause', 'Fix']) {
   test(`FAULT.md: ${heading} is written`, () => {
     const text = section(fault, heading);
     assert.ok(text !== null, `FAULT.md has no "## ${heading}" section. Put it back from the template.`);
-    assert.ok(text.split(/\s+/).filter(Boolean).length >= 8, `"## ${heading}" is too short to be read: say it in a full sentence or two.`);
+    assert.ok(!text.includes('<write here'), `"## ${heading}" still has its <write here> line.`);
+    // The template's text in angle brackets is not yours, so it does not count.
+    const words = text.replace(/<[^>]*>/g, ' ').split(/\s+/).filter(Boolean);
+    assert.ok(words.length >= 8, `"## ${heading}" is too short to be read: say it in a full sentence or two.`);
   });
 }
 
 test('FAULT.md: Evidence holds real output in a code block', () => {
   const text = section(fault, 'Evidence') ?? '';
-  const block = /```[^\n]*\n([\s\S]*?)```/.exec(text)?.[1] ?? '';
+  const block = (/```[^\n]*\n([\s\S]*?)```/.exec(text)?.[1] ?? '').replace(/<paste here>/g, '');
   assert.ok(block.split('\n').filter((line) => line.trim()).length >= 3, '"## Evidence" needs the commands you ran and their output, at least three lines, in a ``` block.');
 });
 
