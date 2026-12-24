@@ -20,7 +20,7 @@ Your first guess at the cause, and the prediction it makes ("if it is X, then Y 
 
 ## Evidence
 
-Each command you ran, and the part of its output that mattered. Logs, `psql`, `curl.exe -v`, the debugger, `docker compose ps`. Paste the real output.
+Each command you ran, and the part of its output that mattered. Logs, `psql`, `curl.exe -v`, the debugger, `docker compose ps`. Paste the real output. Include at least one place you checked and ruled out, with its output: a first guess that the output killed, or another box along the request's path.
 
 ```
 <paste here>
