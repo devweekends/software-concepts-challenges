@@ -13,7 +13,9 @@
 //                              (start it first: docker compose --profile auth up -d). Press Ctrl+C to stop it.
 //   node tools/drill.mjs 7     starts a copy of the worker (drill-7/) and your fake model API on port 4020 in
 //                              slow mode. Stop your own worker first. Press Ctrl+C to stop both.
-import { spawn } from 'node:child_process';
+//   node tools/drill.mjs 8     starts a copy of Errand (drill-8/src/), the usage provider, on port 3001, runs a
+//                              consumer's contract test against it (drill-8/consumers/), and stops the copy.
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 
 // Drills that start a broken copy of Errand, and the port each one uses.
@@ -28,10 +30,13 @@ const PROVIDER = { 6: true };
 const TEST_FILES = { 3: 'drill-3/generate-modes.check.js' };
 // Drills that start a copy of the worker, and the port of the fake model API it calls.
 const WORKERS = { 7: 4020 };
+// Drills that start a copy of Errand as a provider and run a consumer's contract test against it.
+const CONTRACTS = { 8: { port: 3001, consumer: 'drill-8/consumers/invoice-export.json' } };
 
 const number = process.argv[2];
-if (!number || !(number in PORTS || number in TEST_FILES || number in WORKERS)) {
-  console.error(`Usage: node tools/drill.mjs <number>   (available drills: ${[...Object.keys(PORTS), ...Object.keys(TEST_FILES), ...Object.keys(WORKERS)].sort().join(', ')})`);
+const ALL = [...Object.keys(PORTS), ...Object.keys(TEST_FILES), ...Object.keys(WORKERS), ...Object.keys(CONTRACTS)];
+if (!number || !ALL.includes(number)) {
+  console.error(`Usage: node tools/drill.mjs <number>   (available drills: ${ALL.sort((a, b) => a - b).join(', ')})`);
   process.exit(1);
 }
 try { process.loadEnvFile('.env'); } catch { /* no .env file: the settings may already be in the environment */ }
@@ -40,7 +45,31 @@ if (!process.env.DATABASE_URL) {
   process.exit(1);
 }
 
-if (number in WORKERS) {
+if (number in CONTRACTS) {
+  const { port, consumer } = CONTRACTS[number];
+  const folder = `drill-${number}`;
+  if (!existsSync(`${folder}/src/server.js`) || !existsSync(consumer) || !existsSync('tools/verify-contract.mjs')) {
+    console.error(`FAILED: ${folder}/src/server.js, ${consumer} or tools/verify-contract.mjs is missing. Run this from the project folder.`);
+    process.exit(1);
+  }
+  const base = `http://127.0.0.1:${port}`;
+  console.log(`Drill ${number}: the usage provider (a copy of Errand, its code in ${folder}/src/) starts on ${base}.`);
+  const provider = spawn(process.execPath, [`${folder}/src/server.js`], { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, PORT: String(port), LOG_LEVEL: 'error' } });
+  const listening = await new Promise((resolve) => {
+    provider.stdout.on('data', (chunk) => { if (String(chunk).includes('listening')) resolve(true); });
+    provider.on('exit', () => resolve(false));
+  });
+  if (!listening) {
+    console.error(`FAILED: the copy did not start. Is port ${port} free? Is the database running (docker compose up -d)?`);
+    process.exit(1);
+  }
+  console.log(`Drill ${number}: the provider's team shipped a change this week. The consumer's contract test runs now:`);
+  console.log(`> node tools/verify-contract.mjs ${base} ${consumer}`);
+  const check = spawnSync(process.execPath, ['tools/verify-contract.mjs', base, consumer], { stdio: 'inherit' });
+  provider.kill();
+  console.log(`Drill ${number}: the provider on ${base} is stopped.`);
+  process.exit(check.status ?? 1);
+} else if (number in WORKERS) {
   // Your own worker would claim the job before the copy does, so it must not run.
   let lock = null;
   try { lock = JSON.parse(readFileSync('.worker.lock', 'utf8')); } catch { /* no lock file: no worker */ }

@@ -1,0 +1,31 @@
+{
+  "consumer": "invoice-export",
+  "about": "What the monthly invoice export reads from the usage API. Written by the billing team. It copies every field of each day into the invoice file.",
+  "interactions": [
+    {
+      "name": "one day, every field",
+      "request": { "method": "GET", "path": "/usage/v1/days/2026-12-01" },
+      "status": 200,
+      "body": {
+        "type": "object",
+        "required": ["account", "date", "credits", "records", "state", "window"],
+        "additionalProperties": false,
+        "properties": {
+          "account": { "type": "number" },
+          "date": { "type": "string" },
+          "credits": { "type": "number" },
+          "records": { "type": "number" },
+          "state": { "type": "string", "enum": ["open", "closed"] },
+          "window": {
+            "type": "object",
+            "required": ["from", "to"],
+            "properties": {
+              "from": { "type": "string" },
+              "to": { "type": "string" }
+            }
+          }
+        }
+      }
+    }
+  ]
+}
