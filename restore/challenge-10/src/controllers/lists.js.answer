@@ -1,0 +1,82 @@
+// src/controllers/lists.js (challenge 10, the example feature: shared task lists)
+// Controller: HTTP in, HTTP out. Every route here runs behind signedIn() (src/routes.js). A route about
+// one list loads it by id and asks authorizeList() first, as tasks.js asks authorize() (challenge 5).
+// The answers are version 1 of the lists contract, contracts/lists-v1.json (challenge 8's rules).
+import * as service from '../services/lists.js';
+import { authorizeList } from '../auth/authorize-list.js';
+import { toListResponse, toListIndex, toListTask } from '../shapes/list-response.js';
+import { readJson } from '../http.js';
+import { log } from '../log.js';
+
+/** @param {string} text */
+const parseId = (text) => (/^[0-9]{1,9}$/.test(text) ? Number(text) : null);
+
+/**
+ * Loads the list in the URL and asks authorizeList() whether ctx.user may do this action on it.
+ * When the answer is no, it answers (401, 404, 403 or 400) and returns null.
+ * @param {import('../http.js').Res} res @param {{ params: Record<string, string>, user: { id: number } }} ctx @param {string} action
+ */
+async function allowedList(res, ctx, action) {
+  const id = parseId(ctx.params.id);
+  const list = id === null ? null : await service.loadList(id);
+  const check = authorizeList(ctx.user, action, list);
+  if (!check.ok) {
+    log.info('list refused', { layer: 'controller', action, status: check.status, userId: ctx.user?.id });
+    res.status(check.status).json({ error: check.reason });
+    return null;
+  }
+  return { list: /** @type {import('../repositories/lists.js').List} */ (list), role: check.role };
+}
+
+/** POST /lists {"name": "..."}: a new list, owned by the signed-in user. @type {import('../router.js').Handler} */
+export async function create(req, res, ctx) {
+  const body = await readJson(req);
+  if (!body.ok) return res.status(400).json({ errors: body.errors });
+  const made = await service.createList(ctx.user.id, /** @type {any} */ (body.value)?.name);
+  if (!made.ok) return res.status(400).json({ errors: made.errors });
+  res.status(201).json(toListResponse(made.list, 'owner', []));
+}
+
+/** GET /lists/v1: the lists the signed-in user owns or is a member of. @type {import('../router.js').Handler} */
+export async function index(req, res, ctx) {
+  res.json(toListIndex(await service.listsFor(ctx.user.id), ctx.user.id));
+}
+
+/** GET /lists/v1/:id: one list and its tasks, for its owner and its members. @type {import('../router.js').Handler} */
+export async function show(req, res, ctx) {
+  const allowed = await allowedList(res, ctx, 'read');
+  if (!allowed) return;
+  res.json(toListResponse(allowed.list, allowed.role, await service.tasksOf(allowed.list.id)));
+}
+
+/** GET /lists/v1/:id/search?q=...&mode=plain|typo|words: challenge 9's search, on this list. @type {import('../router.js').Handler} */
+export async function search(req, res, ctx) {
+  const allowed = await allowedList(res, ctx, 'search');
+  if (!allowed) return;
+  const params = new URL(req.url ?? '/', 'http://127.0.0.1').searchParams;
+  const found = await service.searchList(allowed.list.id, { q: params.get('q') ?? '', mode: params.get('mode') });
+  if (!found.ok) return res.status(400).json({ errors: found.errors });
+  res.json({ mode: found.mode, tasks: found.tasks.map(toListTask), count: found.tasks.length });
+}
+
+/** POST /lists/:id/tasks {"taskId": 12}: the owner puts one of their own tasks in the list. @type {import('../router.js').Handler} */
+export async function addTask(req, res, ctx) {
+  const allowed = await allowedList(res, ctx, 'add-task');
+  if (!allowed) return;
+  const body = await readJson(req);
+  if (!body.ok) return res.status(400).json({ errors: body.errors });
+  const added = await service.addTask(allowed.list, /** @type {any} */ (body.value)?.taskId);
+  if (!added.ok) return res.status(added.status).json({ errors: added.errors });
+  res.status(204).end();
+}
+
+/** POST /lists/:id/members {"email": "..."}: the owner shares the list. Always 204, see services/lists.js. @type {import('../router.js').Handler} */
+export async function addMember(req, res, ctx) {
+  const allowed = await allowedList(res, ctx, 'share');
+  if (!allowed) return;
+  const body = await readJson(req);
+  if (!body.ok) return res.status(400).json({ errors: body.errors });
+  const shared = await service.share(allowed.list, /** @type {any} */ (body.value)?.email);
+  if (!shared.ok) return res.status(400).json({ errors: shared.errors });
+  res.status(204).end();
+}

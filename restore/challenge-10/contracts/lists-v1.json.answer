@@ -1,0 +1,39 @@
+{
+  "about": "Version 1 of Errand's shared lists API: one list, as its owner or a member reads it. The schema subset of module 8: type, required, properties and enum. Under v1 a new field may be added; a field is never removed, renamed or given another type. That needs version 2, at /lists/v2/.",
+  "name": "lists",
+  "version": 1,
+  "request": {
+    "method": "GET",
+    "path": "/lists/v1/:id",
+    "signedIn": true,
+    "schema": {
+      "type": "object",
+      "required": ["id"],
+      "properties": {
+        "id": { "type": "string" }
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "schema": {
+      "type": "object",
+      "required": ["id", "name", "owner", "role", "members", "tasks", "count"],
+      "properties": {
+        "id": { "type": "number" },
+        "name": { "type": "string" },
+        "owner": {
+          "type": "object",
+          "required": ["email"],
+          "properties": {
+            "email": { "type": "string" }
+          }
+        },
+        "role": { "type": "string", "enum": ["owner", "member"] },
+        "members": { "type": "number" },
+        "tasks": { "type": "array" },
+        "count": { "type": "number" }
+      }
+    }
+  }
+}

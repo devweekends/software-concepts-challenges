@@ -1,0 +1,27 @@
+-- Challenge 10, the example feature: shared task lists. An owner makes a list, puts some of their own
+-- tasks in it, and shares it with other users, who may read it and search it but not change it.
+-- Every key ends in ON DELETE CASCADE, so deleting a user or a task (the tests do) never fails here.
+CREATE TABLE lists (
+  id         integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  owner_id   integer NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  name       text NOT NULL CHECK (char_length(name) BETWEEN 1 AND 100),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX lists_owner ON lists (owner_id);
+
+-- Who a list is shared with. The owner is not a row here: lists.owner_id says who owns it.
+CREATE TABLE list_members (
+  list_id  integer NOT NULL REFERENCES lists (id) ON DELETE CASCADE,
+  user_id  integer NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  added_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (list_id, user_id)
+);
+CREATE INDEX list_members_user ON list_members (user_id);
+
+-- Which tasks are in a list. A task stays its owner's: a list only points at it.
+CREATE TABLE list_tasks (
+  list_id integer NOT NULL REFERENCES lists (id) ON DELETE CASCADE,
+  task_id integer NOT NULL REFERENCES tasks (id) ON DELETE CASCADE,
+  PRIMARY KEY (list_id, task_id)
+);
+CREATE INDEX list_tasks_task ON list_tasks (task_id);

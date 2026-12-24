@@ -1,0 +1,67 @@
+// src/services/lists.js (challenge 10, the example feature: shared task lists)
+// Service: the rules of shared lists. It knows nothing about HTTP and nothing about SQL.
+// Who may do what is decided by authorizeList() in the controller, before any of these runs.
+import * as lists from '../repositories/lists.js';
+import * as tasks from '../repositories/tasks.js';
+import * as users from '../repositories/users.js';
+import { containsPattern } from '../repositories/search.js';
+import { MODES, TYPO_THRESHOLD } from './search.js';
+
+const MAX_NAME = 100;
+const MAX_QUERY = 200;
+
+/** @param {number} ownerId @param {unknown} name */
+export async function createList(ownerId, name) {
+  const text = typeof name === 'string' ? name.trim() : '';
+  if (text.length === 0 || text.length > MAX_NAME) return { ok: /** @type {const} */ (false), errors: [`name must be 1 to ${MAX_NAME} characters`] };
+  return { ok: /** @type {const} */ (true), list: await lists.insert(ownerId, text) };
+}
+
+/** @param {number} userId */
+export const listsFor = (userId) => lists.findForUser(userId);
+
+/** Any list by its id, or null. The caller must ask authorizeList() before it shows anything. @param {number} id */
+export const loadList = (id) => lists.findById(id);
+
+/** @param {number} listId */
+export const tasksOf = (listId) => lists.tasksOf(listId);
+
+/**
+ * Puts one of the owner's own tasks in the list. Another user's task is "not found", as everywhere.
+ * @param {import('../repositories/lists.js').List} list @param {unknown} taskId
+ */
+export async function addTask(list, taskId) {
+  if (!Number.isInteger(taskId)) return { ok: /** @type {const} */ (false), status: 400, errors: ['taskId must be a whole number'] };
+  const task = await tasks.findById(list.ownerId, /** @type {number} */ (taskId));
+  if (!task) return { ok: /** @type {const} */ (false), status: 404, errors: ['task not found'] };
+  await lists.addTask(list.id, task.id);
+  return { ok: /** @type {const} */ (true) };
+}
+
+/**
+ * Shares the list with the user who has this email. The answer is the same whether such a user
+ * exists or not, so sharing cannot be used to find out who has an account.
+ * @param {import('../repositories/lists.js').List} list @param {unknown} email
+ */
+export async function share(list, email) {
+  if (typeof email !== 'string' || !email.includes('@')) return { ok: /** @type {const} */ (false), errors: ['email must be an email address'] };
+  const user = await users.findByEmail(email.trim().toLowerCase());
+  if (user && user.id !== list.ownerId) await lists.addMember(list.id, user.id);
+  return { ok: /** @type {const} */ (true) };
+}
+
+/**
+ * The search of challenge 9 on the tasks of one list. The same modes, the same threshold, the same rules.
+ * @param {number} listId @param {{ q: string, mode?: string | null }} request
+ */
+export async function searchList(listId, { q, mode }) {
+  const text = q.trim();
+  const chosen = mode || 'plain';
+  const errors = [];
+  if (!MODES.includes(chosen)) errors.push('mode must be plain, typo or words');
+  if (text.length === 0) errors.push('q must not be empty');
+  if (text.length > MAX_QUERY) errors.push(`q must be at most ${MAX_QUERY} characters`);
+  if (errors.length > 0) return { ok: /** @type {const} */ (false), errors };
+  const found = await lists.search(listId, /** @type {'plain' | 'typo' | 'words'} */ (chosen), text, containsPattern(text), TYPO_THRESHOLD);
+  return { ok: /** @type {const} */ (true), mode: chosen, tasks: found };
+}

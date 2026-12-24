@@ -1,0 +1,26 @@
+// src/auth/authorize-list.js (challenge 10, the example feature: shared task lists)
+// One place that decides what a signed-in user may do with a shared list, as authorize() does for a
+// task (challenge 5). The owner may do everything; a member may read and search; anyone else is told
+// the list does not exist, word for word as for a missing list, so nothing tells the two apart.
+
+export const LIST_ACTIONS = ['read', 'search', 'add-task', 'share'];
+const MEMBER_ACTIONS = ['read', 'search'];
+
+/**
+ * @param {{ id: number | string } | null | undefined} user   the signed-in user, or nothing
+ * @param {string} action                                      read, search, add-task or share
+ * @param {{ ownerId: number | string, memberIds: (number | string)[] } | null | undefined} list
+ * @returns {{ ok: true, role: 'owner' | 'member' } | { ok: false, status: 400 | 401 | 403 | 404, reason: string }}
+ */
+export function authorizeList(user, action, list) {
+  if (!user) return { ok: false, status: 401, reason: 'sign in first' };
+  if (!list) return { ok: false, status: 404, reason: 'not found' };
+  if (!LIST_ACTIONS.includes(action)) return { ok: false, status: 400, reason: 'unknown action' };
+  // Ids often arrive as text (from a URL or a database driver), so compare them as text.
+  if (String(list.ownerId) === String(user.id)) return { ok: true, role: 'owner' };
+  const member = list.memberIds.some((id) => String(id) === String(user.id));
+  if (!member) return { ok: false, status: 404, reason: 'not found' };
+  // A member knows the list exists, so a refusal may say so: 403, not 404.
+  if (!MEMBER_ACTIONS.includes(action)) return { ok: false, status: 403, reason: 'only the owner of the list may do this' };
+  return { ok: true, role: 'member' };
+}

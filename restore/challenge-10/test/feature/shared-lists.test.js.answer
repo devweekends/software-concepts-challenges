@@ -1,0 +1,112 @@
+// test/feature/shared-lists.test.js (challenge 10, the example feature: shared task lists)
+// Written before the feature, from PLAN.md: each test names the module it proves.
+//   module 5  permissions: the owner may change a list, a member may only read and search it, anyone
+//             else gets the same 404 as for a list that does not exist
+//   module 8  the contract: GET /lists/v1/:id answers what contracts/lists-v1.json promises
+//   module 9  search: a member's typo search finds the list's tasks, and only those
+// Each test file makes its own users and deletes them (and with them their lists) at the end.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import pg from 'pg';
+import { startServer } from '../../src/server.js';
+import { signedInUser, removeUsers, postJson } from '../helpers/session.js';
+import { differences } from '../../tools/verify-contract.mjs';
+
+const contract = JSON.parse(readFileSync(new URL('../../contracts/lists-v1.json', import.meta.url), 'utf8'));
+
+let server;
+let base;
+let db;
+let owner;
+let member;
+let outsider;
+let listId;
+const taskIds = {};
+
+/** GET as one user: the status and the body. */
+async function get(path, user) {
+  const response = await fetch(`${base}${path}`, { headers: user ? { Cookie: user.cookie } : {} });
+  return { status: response.status, body: await response.json().catch(() => null) };
+}
+
+before(async () => {
+  ({ server, base } = await startServer(0));
+  db = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  await db.connect();
+  owner = await signedInUser(base, { label: 'lists-owner' });
+  member = await signedInUser(base, { label: 'lists-member' });
+  outsider = await signedInUser(base, { label: 'lists-outsider' });
+  const add = async (user, title) => (await db.query('INSERT INTO tasks (owner_id, title) VALUES ($1, $2) RETURNING id', [user.id, title])).rows[0].id;
+  taskIds.receive = await add(owner, 'lists-test: please receive the file from Sara');
+  taskIds.gas = await add(owner, 'lists-test: pay the gas bill');
+  taskIds.private = await add(owner, 'lists-test: receive my own parcel, not in the list');
+  taskIds.memberOwn = await add(member, 'lists-test: receive the member\'s own letter');
+  taskIds.outsiderOwn = await add(outsider, 'lists-test: the outsider\'s task');
+});
+
+after(async () => {
+  await removeUsers(db, [owner?.id, member?.id, outsider?.id]);
+  await db.end();
+  await new Promise((resolve) => server.close(resolve));
+});
+
+test('module 5: every list route needs a session', async () => {
+  assert.equal((await get('/lists/v1')).status, 401);
+  assert.equal((await postJson(base, '/lists', { name: 'no session' })).status, 401);
+});
+
+test('module 5: the owner makes a list and puts in their own tasks, never another user\'s', async () => {
+  const made = await postJson(base, '/lists', { name: 'Office errands' }, owner.cookie);
+  assert.equal(made.status, 201);
+  listId = (await made.json()).id;
+  assert.equal((await postJson(base, `/lists/${listId}/tasks`, { taskId: taskIds.receive }, owner.cookie)).status, 204);
+  assert.equal((await postJson(base, `/lists/${listId}/tasks`, { taskId: taskIds.gas }, owner.cookie)).status, 204);
+  const foreign = await postJson(base, `/lists/${listId}/tasks`, { taskId: taskIds.outsiderOwn }, owner.cookie);
+  assert.equal(foreign.status, 404, 'another user\'s task must be "not found", as in challenge 5');
+});
+
+test('module 5: sharing answers the same for an email with an account and one without', async () => {
+  const known = await postJson(base, `/lists/${listId}/members`, { email: member.email }, owner.cookie);
+  const unknown = await postJson(base, `/lists/${listId}/members`, { email: 'nobody-has-this@example.com' }, owner.cookie);
+  assert.equal(known.status, 204);
+  assert.equal(unknown.status, 204, 'a different answer would tell anyone which emails have an account');
+  const index = await get('/lists/v1', member);
+  assert.deepEqual(index.body.lists.map((list) => [list.id, list.role]), [[listId, 'member']]);
+});
+
+test('module 5: a member may read but not change; anyone else gets the 404 of a missing list', async () => {
+  assert.equal((await get(`/lists/v1/${listId}`, member)).status, 200);
+  assert.equal((await postJson(base, `/lists/${listId}/tasks`, { taskId: taskIds.memberOwn }, member.cookie)).status, 403);
+  assert.equal((await postJson(base, `/lists/${listId}/members`, { email: outsider.email }, member.cookie)).status, 403);
+  const hidden = await get(`/lists/v1/${listId}`, outsider);
+  const missing = await get('/lists/v1/999999999', outsider);
+  assert.equal(hidden.status, 404);
+  assert.deepEqual(hidden.body, missing.body, 'a list you may not see must look exactly like a list that does not exist');
+  assert.equal((await get(`/lists/v1/${listId}/search?q=receive`, outsider)).status, 404);
+});
+
+test('module 8: GET /lists/v1/:id keeps the promise of contracts/lists-v1.json', async () => {
+  for (const user of [owner, member]) {
+    const answer = await get(`/lists/v1/${listId}`, user);
+    assert.equal(answer.status, contract.response.status);
+    const broken = differences(contract.response.schema, answer.body).filter((item) => item.fails);
+    assert.deepEqual(broken, [], `the answer breaks the contract: ${JSON.stringify(broken)}`);
+  }
+  const asMember = (await get(`/lists/v1/${listId}`, member)).body;
+  assert.equal(asMember.role, 'member');
+  assert.equal(asMember.owner.email, owner.email);
+  assert.deepEqual(asMember.tasks.map((task) => task.id), [taskIds.receive, taskIds.gas]);
+  assert.ok(!('ownerId' in asMember.tasks[0]), 'a list shows no owner id of a task');
+});
+
+test('module 9: a member\'s typo search finds the list\'s task, and only the list\'s tasks', async () => {
+  const found = await get(`/lists/v1/${listId}/search?q=recieve&mode=typo`, member);
+  assert.equal(found.status, 200);
+  assert.deepEqual(found.body.tasks.map((task) => task.id), [taskIds.receive], 'not the owner\'s task outside the list, not the member\'s own task');
+  const words = await get(`/lists/v1/${listId}/search?q=${encodeURIComponent('paying bills')}&mode=words`, member);
+  assert.deepEqual(words.body.tasks.map((task) => task.id), [taskIds.gas], 'the words search finds "pay the gas bill" for "paying bills"');
+  const bad = await get(`/lists/v1/${listId}/search?q=receive&mode=fuzzy`, member);
+  assert.equal(bad.status, 400);
+  assert.deepEqual(bad.body, { errors: ['mode must be plain, typo or words'] });
+});

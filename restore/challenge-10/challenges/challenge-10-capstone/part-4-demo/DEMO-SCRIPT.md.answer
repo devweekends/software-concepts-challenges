@@ -1,0 +1,19 @@
+# Demo script
+
+Five minutes in all. One row for each of the seven checklist items: what you will show on screen and say, and how long it takes, in minutes and seconds (`0:40`). Keep the numbers 1 to 7 in the first column: `node tools/check-demo.mjs` reads them. Replace every text in angle brackets.
+
+Before the recording starts (not counted in the five minutes): `node tools/check.mjs --capstone` and `node --test` on camera, so the first thing your mentor sees is a clean machine.
+
+| # | Checklist item | What I show and say | Time |
+|---|---|---|---|
+| 1 | One task traced from the form to the database and back, each shape named | Add "please receive the file from Sara" in the form; the request body in the network tab, the DTO and the domain model at a breakpoint, the row in psql, the view model in the answer | 0:50 |
+| 2 | The worker stopped mid-task and resumed, with one charge | Press Generate, stop the worker during the call, start it again: the job finishes once and the practice API's log shows one charge for its key | 0:45 |
+| 3 | A test run against the fake model API | node --env-file=.env --test test/generate.test.js: the fake answers in milliseconds, and one test makes it answer 429 | 0:30 |
+| 4 | Sign-in with the local identity provider, and what each of the three tokens proves | Sign in with the provider; the ID token says who signed in, the access token lets Errand call for them, the refresh token gets a new access token; decode-jwt shows the first | 0:45 |
+| 5 | A misspelled search that still finds the task | Search "recieve" in plain mode (nothing), then in typo mode (the task); then the same on a shared list as its member | 0:30 |
+| 6 | The planted fault, found from evidence | FAULT.md in one minute: the symptom on port 3002, my first guess and its prediction, the log line and the psql output that showed the cause, the fix | 0:50 |
+| 7 | My answer to the mentor's question | What happens if the webhook arrives twice: from DEFENCE.md, without notes | 0:40 |
+
+## Rehearsal
+
+How long the rehearsal took, and what you cut: 5:20 the first time; I cut the second search mode of item 5 and two sentences of item 1, then 4:50.

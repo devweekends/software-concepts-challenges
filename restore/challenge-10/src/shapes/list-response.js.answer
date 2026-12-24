@@ -1,0 +1,37 @@
+// src/shapes/list-response.js (challenge 10, the example feature: shared task lists)
+// The view models of a list, the way out, built key by key as task-response.js does. Their shape is the
+// promise of contracts/lists-v1.json: under v1 a field may be added, never removed, renamed or retyped.
+
+/**
+ * A task as a list shows it: no owner id, no due date, nothing that is not needed to read the list.
+ * @param {import('./task-model.js').Task} task
+ */
+export function toListTask(task) {
+  return { id: task.id, title: task.title, done: task.done };
+}
+
+/**
+ * GET /lists/v1/:id: one list, as the signed-in user may see it.
+ * @param {import('../repositories/lists.js').List} list @param {'owner' | 'member'} role
+ * @param {import('./task-model.js').Task[]} tasks
+ */
+export function toListResponse(list, role, tasks) {
+  return {
+    id: list.id,
+    name: list.name,
+    owner: { email: list.ownerEmail },
+    role,
+    members: list.memberIds.length,
+    tasks: tasks.map(toListTask),
+    count: tasks.length,
+  };
+}
+
+/**
+ * GET /lists/v1: the lists the signed-in user owns or shares.
+ * @param {import('../repositories/lists.js').List[]} lists @param {number} userId
+ */
+export function toListIndex(lists, userId) {
+  const items = lists.map((list) => ({ id: list.id, name: list.name, role: list.ownerId === userId ? 'owner' : 'member' }));
+  return { lists: items, count: items.length };
+}

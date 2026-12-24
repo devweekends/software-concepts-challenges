@@ -1,0 +1,42 @@
+# Plan
+
+The example feature of the course (`node tools/restore.mjs 10`). Read it after you have written your own plan.
+
+## The feature in one sentence
+
+An owner makes a task list, puts some of their own tasks in it and shares it with other users by email, who can read the list and search it, even with a typo, but cannot change it.
+
+## The three modules it touches
+
+One row per module, by its number from 1 to 9. At least three rows, three different modules.
+
+| Module | What the feature needs from it |
+|---|---|
+| 5 | Permissions: one function, `authorizeList()`, decides; the owner may add tasks and share, a member may read and search, anyone else gets the same 404 as a list that does not exist; sharing answers the same for an email with or without an account |
+| 8 | A versioned contract: `GET /lists/v1/:id` answers the shape written in `contracts/lists-v1.json`, checked in the tests with the verifier's own `differences()` |
+| 9 | Search: the three searches of challenge 9 (plain, typo, words) on the tasks of one list, with the same threshold, instead of on one owner's tasks |
+
+## The contract
+
+The new answer that another program (or your own page) will read, written down before it exists, in the format of `contracts/usage-v1.json` (challenge 8): `request` and `response`, each with a `schema` that uses only `type`, `required`, `properties` and `enum`.
+
+Contract file: contracts/lists-v1.json
+
+What it promises, in one or two sentences: `GET /lists/v1/:id`, for the owner or a member, answers 200 with the list's `id`, `name`, `owner.email`, the reader's `role` (`owner` or `member`), the number of `members`, its `tasks` and their `count`. Under v1 a field may be added, never removed, renamed or retyped.
+
+## The tests
+
+Your test file or files in `test/feature/`, and what each test proves. Name the module in each test's name.
+
+| Test | Module it proves |
+|---|---|
+| every list route needs a session | 5 |
+| the owner makes a list and puts in their own tasks, never another user's | 5 |
+| sharing answers the same for an email with an account and one without | 5 |
+| a member may read but not change; anyone else gets the 404 of a missing list | 5 |
+| GET /lists/v1/:id keeps the promise of contracts/lists-v1.json | 8 |
+| a member's typo search finds the list's task, and only the list's tasks | 9 |
+
+## What is out
+
+No page in the browser (the API only), no removing a task or a member from a list, no renaming, no Generate on a list, no sharing onward by a member.

@@ -1,0 +1,83 @@
+// src/repositories/lists.js (challenge 10, the example feature: shared task lists)
+// Repository: all the SQL of shared lists, and nothing else. A list's tasks are found through
+// list_tasks, never through owner_id: a member reads tasks that are not their own, and only these.
+import { query, inTransaction } from '../db.js';
+import { fromTaskRow } from '../shapes/task-model.js';
+
+// The same task columns as src/repositories/tasks.js, each named with its table.
+const TASK_COLUMNS = 't.id, t.owner_id, t.title, t.due_at, t.status, t.created_at, t.priority';
+
+/** @typedef {{ id: number, ownerId: number, ownerEmail: string, name: string, memberIds: number[] }} List */
+
+/** @param {Record<string, any>} row @returns {List} */
+function fromListRow(row) {
+  return { id: row.id, ownerId: row.owner_id, ownerEmail: row.owner_email, name: row.name, memberIds: row.member_ids ?? [] };
+}
+
+const LIST_SQL = `SELECT l.id, l.owner_id, u.email AS owner_email, l.name,
+    ARRAY(SELECT m.user_id FROM list_members m WHERE m.list_id = l.id ORDER BY m.user_id) AS member_ids
+  FROM lists l JOIN users u ON u.id = l.owner_id`;
+
+/** @param {number} ownerId @param {string} name @returns {Promise<List>} */
+export async function insert(ownerId, name) {
+  const made = await query('INSERT INTO lists (owner_id, name) VALUES ($1, $2) RETURNING id', [ownerId, name]);
+  return /** @type {List} */ (await findById(made.rows[0].id));
+}
+
+/** Any list by its id, with its members, for authorizeList() to judge. @param {number} id */
+export async function findById(id) {
+  const result = await query(`${LIST_SQL} WHERE l.id = $1`, [id]);
+  return result.rows[0] ? fromListRow(result.rows[0]) : null;
+}
+
+/** The lists a user owns or is a member of, the newest first. @param {number} userId */
+export async function findForUser(userId) {
+  const result = await query(`${LIST_SQL}
+    WHERE l.owner_id = $1 OR EXISTS (SELECT 1 FROM list_members m WHERE m.list_id = l.id AND m.user_id = $1)
+    ORDER BY l.id DESC`, [userId]);
+  return result.rows.map(fromListRow);
+}
+
+/** Adds a member. Adding the same user twice changes nothing. @param {number} listId @param {number} userId */
+export async function addMember(listId, userId) {
+  await query('INSERT INTO list_members (list_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [listId, userId]);
+}
+
+/** Puts a task in a list. Twice changes nothing. @param {number} listId @param {number} taskId */
+export async function addTask(listId, taskId) {
+  await query('INSERT INTO list_tasks (list_id, task_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [listId, taskId]);
+}
+
+/** The tasks of a list, in the order they were made. @param {number} listId */
+export async function tasksOf(listId) {
+  const result = await query(`SELECT ${TASK_COLUMNS} FROM tasks t JOIN list_tasks lt ON lt.task_id = t.id
+    WHERE lt.list_id = $1 ORDER BY t.id`, [listId]);
+  return result.rows.map(fromTaskRow);
+}
+
+// The three searches of challenge 9, on the tasks of one list instead of one owner's tasks.
+export const LIST_SEARCH_SQL = {
+  plain: `SELECT ${TASK_COLUMNS} FROM tasks t JOIN list_tasks lt ON lt.task_id = t.id
+    WHERE lt.list_id = $1 AND t.title ILIKE $2
+    ORDER BY t.id`,
+  typo: `SELECT ${TASK_COLUMNS} FROM tasks t JOIN list_tasks lt ON lt.task_id = t.id
+    WHERE lt.list_id = $1 AND $2 <% t.title
+    ORDER BY word_similarity($2, t.title) DESC, t.id`,
+  words: `SELECT ${TASK_COLUMNS} FROM tasks t JOIN list_tasks lt ON lt.task_id = t.id, websearch_to_tsquery('english', $2) AS query
+    WHERE lt.list_id = $1 AND t.search @@ query
+    ORDER BY ts_rank(t.search, query) DESC, t.id`,
+};
+
+/**
+ * @param {number} listId @param {'plain' | 'typo' | 'words'} mode @param {string} text
+ * @param {string} pattern  the LIKE pattern of text, for the plain search @param {number} threshold  for the typo search
+ */
+export async function search(listId, mode, text, pattern, threshold) {
+  if (mode === 'plain') return (await query(LIST_SEARCH_SQL.plain, [listId, pattern])).rows.map(fromTaskRow);
+  if (mode === 'words') return (await query(LIST_SEARCH_SQL.words, [listId, text])).rows.map(fromTaskRow);
+  // As in challenge 9: the threshold holds for this transaction only, never for the pooled connection.
+  return inTransaction(async (run) => {
+    await run("SELECT set_config('pg_trgm.word_similarity_threshold', $1, true)", [String(threshold)]);
+    return (await run(LIST_SEARCH_SQL.typo, [listId, text])).rows.map(fromTaskRow);
+  });
+}
