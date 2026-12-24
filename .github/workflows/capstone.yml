@@ -1,7 +1,7 @@
 # The capstone check on a CI runner (challenge 10). It starts the database and the practice API, as
 # "docker compose up -d" does on your laptop, then runs the same one command: node tools/check.mjs --capstone.
 # It runs when you push the tag capstone-1, or when you start it by hand from the Actions tab.
-# Make the tag with:  git tag capstone-1 && git push origin capstone-1
+# Make or move the tag with:  git tag -a -f capstone-1 -m "capstone-1" && git push -f origin capstone-1
 #
 # No repository secret is needed. .env is never in Git, so this run writes its own from .env.example,
 # with new random values for the three secrets: they open only the database and the practice API that

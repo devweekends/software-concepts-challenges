@@ -45,8 +45,8 @@ git add challenges/challenge-10-capstone/part-3-planted-fault/FAULT.md challenge
 git add challenges/challenge-10-capstone/part-4-demo/DEMO-SCRIPT.md challenges/challenge-10-capstone/part-4-demo/DEFENCE.md challenges/challenge-10-capstone/part-4-demo/DEMO.md challenges/challenge-10-capstone/part-4-demo/results.md
 git commit -m "Fault write-up, demo script, defence and the recording link"
 git status --short
-git tag capstone-1
-git push origin capstone-1
+git tag -a -f capstone-1 -m "capstone-1"
+git push -f origin capstone-1
 ```
 
 `git status --short` should list nothing but folders you keep out of Git on purpose: `restore-backup/` if you used a restore, and your mentor's pack folder. Never commit your mentor's pack: your repository is public, and the pack would show the fault to the next learner. The workflow sees only what is committed. The workflow `.github/workflows/capstone.yml` runs on that tag on GitHub: it starts the database and the practice API, writes a `.env` from `.env.example` for the run, and runs `node tools/check.mjs --capstone`. Its log ends with the `CAPSTONE:` line. Your mentor reads that log, your `FAULT.md`, your `DEFENCE.md` and your recording.
