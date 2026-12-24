@@ -1,0 +1,199 @@
+// test/worker.test.js (given in challenge 7, part 1)
+// The worker loop: the four checks, the lease and its renewal, one step run once with its key, and an
+// expired lease claimed again. Most tests hand the loop its own facts and a fake store, with no database
+// and no network. The last two use a throwaway database of their own (tools/temp-db.mjs), because the
+// worker claims every waiting job it can see.
+import { test, before, after, mock } from 'node:test';
+import assert from 'node:assert/strict';
+import pg from 'pg';
+import { firstRefusal } from '../worker/checks.js';
+import { runStep, runJob, stepKey } from '../worker/loop.js';
+import { createTempDatabase } from '../tools/temp-db.mjs';
+import { makeOwner, queueJob } from './helpers/worker-data.js';
+
+const job = { id: 41, attempts: 1, ownerId: 7, taskId: 3, generationId: 9, prompt: 'Plan the team offsite' };
+const paidStep = { name: 'generate', spendsCredits: true };
+const freeStep = { name: 'save', spendsCredits: false };
+
+/** Facts where every check passes. A test changes one of them. */
+function goodFacts(changes = {}) {
+  return {
+    jobState: async () => ({ jobStatus: 'running', taskStatus: 'open' }),
+    signIn: async () => ({ liveSession: true, providerUser: false }),
+    freshAccessToken: async () => 'access-token',
+    task: async () => ({ id: 3, ownerId: 7 }),
+    dailyLimit: async () => ({ ok: true, used: 80 }),
+    ...changes,
+  };
+}
+
+test('every check passes: the job goes on', async () => {
+  assert.equal(await firstRefusal(job, paidStep, goodFacts()), null);
+});
+
+test('state: a cancelled job, or a task that is done or deleted, stops the job', async () => {
+  const cancelled = await firstRefusal(job, paidStep, goodFacts({ jobState: async () => ({ jobStatus: 'cancelled', taskStatus: 'open' }) }));
+  assert.deepEqual([cancelled?.check, cancelled?.status], ['state', 'cancelled']);
+  const done = await firstRefusal(job, paidStep, goodFacts({ jobState: async () => ({ jobStatus: 'running', taskStatus: 'done' }) }));
+  assert.equal(done?.check, 'state');
+  const deleted = await firstRefusal(job, paidStep, goodFacts({ jobState: async () => ({ jobStatus: 'running', taskStatus: null }) }));
+  assert.equal(deleted?.check, 'state');
+});
+
+test('sign-in: no live session stops the job; so does a refresh token the provider refuses', async () => {
+  const signedOut = await firstRefusal(job, paidStep, goodFacts({ signIn: async () => ({ liveSession: false, providerUser: false }) }));
+  assert.equal(signedOut?.check, 'sign-in');
+  assert.match(signedOut?.reason ?? '', /no live session/);
+  const refused = await firstRefusal(job, paidStep, goodFacts({
+    signIn: async () => ({ liveSession: true, providerUser: true }),
+    freshAccessToken: async () => { throw new Error('invalid_grant: unknown refresh_token'); },
+  }));
+  assert.equal(refused?.check, 'sign-in');
+  assert.match(refused?.reason ?? '', /refresh token/);
+  const fine = await firstRefusal(job, paidStep, goodFacts({ signIn: async () => ({ liveSession: true, providerUser: true }) }));
+  assert.equal(fine, null, 'a provider user whose token is fresh goes on');
+});
+
+test("permission: another user's task stops the job, with authorize's own answer", async () => {
+  const refusal = await firstRefusal(job, paidStep, goodFacts({ task: async () => ({ id: 3, ownerId: 8 }) }));
+  assert.deepEqual([refusal?.check, refusal?.reason], ['permission', 'not found']);
+});
+
+test('credit limit: a paid step stops at the daily limit; a step that spends nothing does not', async () => {
+  const atLimit = goodFacts({ dailyLimit: async () => ({ ok: false, used: 200, retryAfterSeconds: 3600 }) });
+  const refusal = await firstRefusal(job, paidStep, atLimit);
+  assert.equal(refusal?.check, 'credit limit');
+  assert.equal(await firstRefusal(job, freeStep, atLimit), null);
+});
+
+test('the checks run in order: state, sign-in, permission, credit limit', async () => {
+  const asked = [];
+  const facts = goodFacts({
+    jobState: async () => { asked.push('state'); return { jobStatus: 'running', taskStatus: 'open' }; },
+    signIn: async () => { asked.push('sign-in'); return { liveSession: false, providerUser: false }; },
+    task: async () => { asked.push('permission'); return { id: 3, ownerId: 8 }; },
+    dailyLimit: async () => { asked.push('credit limit'); return { ok: false, used: 200 }; },
+  });
+  const refusal = await firstRefusal(job, paidStep, facts);
+  assert.equal(refusal?.check, 'sign-in', 'the first refusal wins');
+  assert.deepEqual(asked, ['state', 'sign-in'], 'no check runs after the first refusal');
+});
+
+test('the lease is renewed every 10 seconds while a step runs (fake timers)', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
+  const renew = mock.fn(async () => true);
+  const record = mock.fn(async () => {});
+  let answer = () => {};
+  const run = mock.fn(() => new Promise((resolve) => { answer = resolve; }));
+  const running = runStep(job, { name: 'generate', run, credits: (r) => r.creditsCharged }, { renew, record, renewEveryMs: 10000, controller: new AbortController() });
+  assert.equal(renew.mock.callCount(), 0, 'no renewal before 10 seconds');
+  t.mock.timers.tick(9999);
+  assert.equal(renew.mock.callCount(), 0, 'still none at 9.999 seconds');
+  t.mock.timers.tick(1);
+  assert.equal(renew.mock.callCount(), 1, 'one renewal at 10 seconds');
+  t.mock.timers.tick(20000);
+  assert.equal(renew.mock.callCount(), 3, 'three renewals at 30 seconds: the step outlived the first lease');
+  answer({ text: 'a slow answer', creditsCharged: 40 });
+  await running;
+  t.mock.timers.tick(30000);
+  assert.equal(renew.mock.callCount(), 3, 'no renewal after the step ended');
+  assert.deepEqual(record.mock.calls[0].arguments.slice(1), ['generate', { text: 'a slow answer', creditsCharged: 40 }, 40]);
+});
+
+test('a renewal that finds the job is no longer ours aborts the step', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
+  const controller = new AbortController();
+  const run = (j, key, signal) => new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }));
+  const running = runStep(job, { name: 'generate', run }, { renew: async () => false, record: async () => {}, renewEveryMs: 10000, controller });
+  const rejected = assert.rejects(running, /no longer this worker's/);
+  t.mock.timers.tick(10000);
+  await new Promise((resolve) => setImmediate(resolve)); // let the renewal's answer arrive (setImmediate is not faked)
+  assert.equal(controller.signal.aborted, true, 'the renewal answered false, so the step must be aborted');
+  await rejected;
+});
+
+/** A store kept in memory, with the functions runJob uses. */
+function memoryStore() {
+  const steps = {};
+  return {
+    steps,
+    readSteps: async () => ({ ...steps }),
+    recordStep: mock.fn(async (j, name, result) => { steps[name] ??= result; }),
+    renewLease: async () => true,
+    finishJob: mock.fn(async () => true),
+    endJob: mock.fn(async () => {}),
+    releaseJob: mock.fn(async () => {}),
+  };
+}
+
+test('one step runs once with its key; after a crash the recorded step is skipped', async () => {
+  const store = memoryStore();
+  const run = mock.fn(async () => ({ answerId: 'gen_1', text: 'the answer', creditsCharged: 40 }));
+  const steps = [{ name: 'generate', spendsCredits: true, run, credits: (r) => r.creditsCharged }];
+  const deps = { store, look: goodFacts(), steps, renewEveryMs: 10000, leaseMs: 30000, controller: new AbortController(), stopping: () => false };
+  assert.equal(await runJob(job, deps), 'done');
+  assert.equal(run.mock.callCount(), 1);
+  assert.equal(run.mock.calls[0].arguments[1], 'job-41:generate', 'the key is made from the job and the step');
+  // The same job again, as after a crash between the record and "done": the step is not run again.
+  assert.equal(await runJob({ ...job, attempts: 2 }, { ...deps, look: goodFacts({ dailyLimit: async () => ({ ok: false, used: 200 }) }) }), 'done');
+  assert.equal(run.mock.callCount(), 1, 'a recorded step is skipped, even at the credit limit');
+  assert.deepEqual(store.finishJob.mock.calls.map((c) => c.arguments[1]), ['the answer', 'the answer']);
+});
+
+test('a check that refuses ends the job with its reason, and the step never runs', async () => {
+  const store = memoryStore();
+  const run = mock.fn(async () => ({ text: 'never' }));
+  const deps = { store, look: goodFacts({ signIn: async () => ({ liveSession: false, providerUser: false }) }), steps: [{ name: 'generate', spendsCredits: true, run }], renewEveryMs: 10000, leaseMs: 30000, controller: new AbortController(), stopping: () => false };
+  assert.equal(await runJob(job, deps), 'failed');
+  assert.equal(run.mock.callCount(), 0);
+  assert.match(store.endJob.mock.calls[0].arguments[2], /^sign-in: /);
+});
+
+test('the key is the same for the job rebuilt from its saved row, and differs per step', () => {
+  const rebuilt = JSON.parse(JSON.stringify({ ...job, attempts: 5 }));
+  assert.equal(stepKey(rebuilt, 'generate'), stepKey(job, 'generate'));
+  assert.notEqual(stepKey(job, 'generate'), stepKey(job, 'summarize'));
+});
+
+// Against a throwaway database: the claim and the lease.
+let temp;
+let db;
+before(async () => {
+  temp = await createTempDatabase();
+  db = new pg.Client({ connectionString: temp.url });
+  await db.connect();
+  process.env.DATABASE_URL = temp.url;
+});
+after(async () => {
+  await db?.end();
+  const { closePool } = await import('../src/db.js');
+  await closePool();
+  await temp?.drop();
+});
+
+test('a claimed job is not claimed again while its lease runs; an expired lease is', async () => {
+  const { claimNextJob } = await import('../worker/claim.js');
+  const owner = await makeOwner(db);
+  const { jobId } = await queueJob(db, owner);
+  const first = await claimNextJob(30000);
+  assert.equal(first?.id, jobId);
+  assert.equal(first?.attempts, 1);
+  assert.equal(await claimNextJob(30000), null, 'the lease runs for 30 seconds: nobody else may claim it');
+  await db.query("UPDATE jobs SET lease_expires_at = now() - interval '1 second' WHERE id = $1", [jobId]);
+  const again = await claimNextJob(30000);
+  assert.equal(again?.id, jobId, 'the lease ran out (its worker died): the job can be claimed again');
+  assert.equal(again?.attempts, 2);
+});
+
+test('a renewal pushes the lease forward, and fails for an old attempt', async () => {
+  const { claimNextJob } = await import('../worker/claim.js');
+  const { renewLease } = await import('../worker/store.js');
+  const owner = await makeOwner(db);
+  await queueJob(db, owner);
+  const claimed = await claimNextJob(1000);
+  const before = (await db.query('SELECT lease_expires_at FROM jobs WHERE id = $1', [claimed?.id])).rows[0].lease_expires_at;
+  assert.equal(await renewLease(claimed, 30000), true);
+  const after = (await db.query('SELECT lease_expires_at FROM jobs WHERE id = $1', [claimed?.id])).rows[0].lease_expires_at;
+  assert.ok(after.getTime() - before.getTime() > 20000, 'the new expiry is about 30 seconds from now');
+  assert.equal(await renewLease({ ...claimed, attempts: (claimed?.attempts ?? 0) - 1 }, 30000), false, 'a worker that lost the job cannot renew it');
+});

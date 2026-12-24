@@ -1,0 +1,67 @@
+// practice-api/checks/jobs-idempotency.check.js (given in challenge 7)
+// POST /v1/jobs honours an Idempotency-Key, as POST /v1/generate does: the same key gives the same job,
+// charged once, with one webhook. Named .check.js so a bare node --test does not count it; npm test runs it.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import { createPracticeServer } from '../server.js';
+
+const TEST_KEY = 'practice-test-key';
+
+async function withServer(fn) {
+  const got = [];
+  const receiver = http.createServer(async (req, res) => {
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    got.push(JSON.parse(body));
+    res.writeHead(200);
+    res.end();
+  });
+  await new Promise((resolve) => receiver.listen(0, '127.0.0.1', resolve));
+  const practice = createPracticeServer({
+    mode: 'test', testKey: TEST_KEY, minDelayMs: 5, maxDelayMs: 10,
+    webhookUrl: `http://127.0.0.1:${receiver.address().port}/hook`, webhookSecret: 'whsec_test', retrySeconds: [0.05],
+  });
+  await new Promise((resolve) => practice.server.listen(0, '127.0.0.1', resolve));
+  const url = `http://127.0.0.1:${practice.server.address().port}`;
+  const post = (body, key) => fetch(`${url}/v1/jobs`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${TEST_KEY}`, 'Content-Type': 'application/json', ...(key ? { 'Idempotency-Key': key } : {}) },
+    body: JSON.stringify(body),
+  });
+  const credits = async () => (await (await fetch(`${url}/credits`, { headers: { Authorization: `Bearer ${TEST_KEY}` } })).json()).creditsRemaining;
+  try {
+    await fn({ post, credits, got });
+  } finally {
+    practice.stopTimers();
+    practice.server.closeAllConnections();
+    practice.server.close();
+    receiver.closeAllConnections();
+    receiver.close();
+  }
+}
+
+test('the same Idempotency-Key on POST /v1/jobs gives the same job, charged once', async () => {
+  await withServer(async ({ post, credits, got }) => {
+    const first = await post({ prompt: 'Plan the week', reference: 'gen-41' }, 'job-41:start');
+    assert.equal(first.status, 202);
+    const firstBody = await first.json();
+    const before = await credits();
+    const again = await post({ prompt: 'Plan the week', reference: 'gen-41' }, 'job-41:start');
+    assert.equal(again.status, 202);
+    assert.equal(again.headers.get('idempotency-replayed'), 'true');
+    assert.equal((await again.json()).jobId, firstBody.jobId, 'the same job, not a new one');
+    assert.equal(await credits(), before, 'the repeat is not charged');
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    assert.equal(got.filter((event) => event.jobId === firstBody.jobId).length, 1, 'one job, one webhook');
+  });
+});
+
+test('a key used with another prompt is refused with 422; no key, or another key, starts a new job', async () => {
+  await withServer(async ({ post }) => {
+    const first = await (await post({ prompt: 'Plan the week' }, 'k-1')).json();
+    assert.equal((await post({ prompt: 'Plan the month' }, 'k-1')).status, 422);
+    assert.notEqual((await (await post({ prompt: 'Plan the week' }, 'k-2')).json()).jobId, first.jobId);
+    assert.notEqual((await (await post({ prompt: 'Plan the week' })).json()).jobId, first.jobId);
+  });
+});

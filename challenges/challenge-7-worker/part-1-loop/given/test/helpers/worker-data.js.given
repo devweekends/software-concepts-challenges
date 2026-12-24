@@ -1,0 +1,43 @@
+// test/helpers/worker-data.js (given in challenge 7)
+// Rows for the worker's tests, written straight into a throwaway database (tools/temp-db.mjs): a user
+// with a live session, a task, and a press of Generate (a generation and its queued job).
+import { randomBytes } from 'node:crypto';
+
+/**
+ * @param {import('pg').Client} db
+ * @returns {Promise<{ userId: number, taskId: number }>}
+ */
+export async function makeOwner(db, title = 'Plan the team offsite') {
+  const email = `worker-${randomBytes(4).toString('hex')}@example.com`;
+  const userId = (await db.query('INSERT INTO users (email) VALUES ($1) RETURNING id', [email])).rows[0].id;
+  // A live session: the sign-in check looks for one. The id would be the SHA-256 of a cookie's token.
+  await db.query("INSERT INTO sessions (id, user_id, expires_at) VALUES ($1, $2, now() + interval '1 hour')", [randomBytes(32).toString('hex'), userId]);
+  const taskId = (await db.query('INSERT INTO tasks (owner_id, title) VALUES ($1, $2) RETURNING id', [userId, title])).rows[0].id;
+  return { userId, taskId };
+}
+
+/**
+ * One press of Generate, as Errand writes it: a queued generation and a queued job, in one statement.
+ * @param {import('pg').Client} db @param {{ userId: number, taskId: number }} owner
+ * @returns {Promise<{ jobId: number, generationId: number }>}
+ */
+export async function queueJob(db, { userId, taskId }) {
+  const row = (await db.query(
+    `WITH g AS (INSERT INTO generations (owner_id, task_id) VALUES ($1, $2) RETURNING id, owner_id, task_id),
+          j AS (INSERT INTO jobs (generation_id, owner_id, task_id, prompt)
+                SELECT g.id, g.owner_id, g.task_id, t.title FROM g JOIN tasks t ON t.id = g.task_id RETURNING id)
+     SELECT j.id AS job_id, g.id AS generation_id FROM g, j`,
+    [userId, taskId],
+  )).rows[0];
+  return { jobId: row.job_id, generationId: row.generation_id };
+}
+
+/** Waits until check() is true, asking every 100 ms, for up to ms milliseconds. */
+export async function waitFor(check, ms = 15000, what = 'the condition') {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    if (await check()) return;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  throw new Error(`timed out after ${ms} ms waiting for ${what}`);
+}
