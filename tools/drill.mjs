@@ -153,7 +153,10 @@ if (['--pack', '--stop', '--reset'].includes(process.argv[2])) {
   await admin.end();
   const migrated = spawnSync(process.execPath, ['tools/migrate.mjs'], { env: { ...process.env, DATABASE_URL: packUrl.href }, encoding: 'utf8' });
   console.log(`Pack: your migrations on ${PACK.database}: ${(migrated.stdout + migrated.stderr).trim().split('\n').join('; ')}`);
-  if (migrated.status !== 0) process.exit(1);
+  if (migrated.status !== 0) {
+    console.error(`FAILED: a migration of yours did not run on ${PACK.database}, which already holds the course's tables of challenges 1 to 9 (migrations 001 to 013). Tell your mentor its name and the error above.`);
+    process.exit(1);
+  }
 
   // Your settings (.env), then the pack's (drill.env) over them. An empty value means "not set".
   const env = { ...process.env };
