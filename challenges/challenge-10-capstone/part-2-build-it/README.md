@@ -22,9 +22,9 @@ It runs the setup checks of challenge 0 first, then these six, in order. Each pr
 |---|---|---|
 | `npm-test` | `npm test`: every test of challenges 1 to 9, and yours (the eight provider tests of challenge 6 skip when the provider is not running) | the database; your own worker stopped (`node worker.js stop`) |
 | `kill-test` | `node tools/kill-test.mjs`: your worker killed at the four named points (`after-claim`, `after-charge`, `after-read`, `after-save`) and one seeded point, one charge per job | the database |
-| `contract-verifier` | your Errand started on port 3003, then `node tools/verify-contract.mjs` against it, then stopped | port 3003 free |
+| `contract-verifier` | your Errand started on port 3003, then `node tools/verify-contract.mjs` against it, then stopped. It checks the dashboard's contract of challenge 8 only, never your own contract file: your feature test does that (part 1, "Check your contract in a test") | port 3003 free |
 | `secret-scan` | `node tools/secret-scan.mjs`: no `.env` file and no secret in any file Git tracks | |
-| `feature-tests` | the tests in `test/feature/`. The example file does not count: there must be a file of yours | the database |
+| `feature-tests` | the tests in `test/feature/`. The example file does not count: there must be a file of yours, and its name ends in `.test.js`, so that `npm test` runs it too | the database |
 | `demo-script` | `node tools/check-demo.mjs --script-only`: your demo script (part 4) | |
 
 The last line is the score, for example `CAPSTONE: 5 of 6 checks passed`, then `RESULT`. Until you write the demo script in part 4, `demo-script` fails: that is expected here. Once `test/feature/` holds a test file, a plain `node tools/check.mjs` runs the capstone checks too.
