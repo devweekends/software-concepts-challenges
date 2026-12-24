@@ -104,7 +104,7 @@ Each place to change in the new files has a comment that starts with `TODO(usage
 | 5 | Move the old callers behind the usage context (code below) | 9 pass, 1 fail |
 | 6 | [test/usage-contract.test.js](../../../test/usage-contract.test.js): the rename test (`TODO(usage)`) | All 10 pass |
 | 7 | `npm test` | Every test passes: `tests 112`, `pass 104`, `skipped 8` without the provider of challenge 6 running (its eight tests are skipped) |
-| 8 | Run it: `npm start` in one terminal. In a second terminal: `node tools/verify-contract.mjs`, then `node tools/usage-dashboard.mjs <your email>` | `PASS dashboard: the credits of one day` and `RESULT: the provider keeps every consumer's contract`. The dashboard asks for your password (it does not show it as you type) and prints seven days |
+| 8 | Run it: `npm start` in one terminal. In a second terminal: `node tools/verify-contract.mjs`. Then start the worker in a third terminal (`node worker.js start`: Generate only queues a job), press Generate on the page, wait for the answer, and run `node tools/usage-dashboard.mjs <your email>`. Stop the worker before you run `npm test` or `verify.mjs` | `PASS dashboard: the credits of one day` and `RESULT: the provider keeps every consumer's contract`. The dashboard asks for your password (it does not show it as you type) and prints seven days |
 | 9 | Break it on purpose (below), then undo it | `FAIL` with `- $.credits`, an empty dashboard, and `BREAKING` from the compare tool |
 | 10 | The drill (below) | |
 | 11 | `node --test challenges/challenge-8-usage-contract/part-1-split-and-contract/verify.mjs` | Every check passes once `results.md` and `drill-8.md` are written |
@@ -236,7 +236,7 @@ It starts a copy of Errand on port 3001, the usage provider as its team shipped 
 
 Write a hypothesis and a prediction before you look for the cause, then write it up in `drill-8.md` in this folder, from the challenge 2 template. When you have fixed it, run `node tools/drill.mjs 8` again: it should say `PASS`.
 
-Your support during the drill is three questions only, the ones a mentor would ask: what do you see, what do you think, what will you check?
+This drill gives no prompt: start from the symptom and the failing test's diff. Open the hints below only after 15 minutes.
 
 <details><summary>Hint 1 (after 15 minutes)</summary>
 

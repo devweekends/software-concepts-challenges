@@ -1,5 +1,6 @@
 // src/usage/records.js (provided in challenge 8)
-// All the SQL about usage. From challenge 8 no other file reads or writes the usage table.
+// All the SQL about usage. From challenge 8 no other app file (src/, worker/, worker.js) reads or writes the
+// usage table. Tests and tools still read it to check results.
 //
 // The table is the one challenge 4 made: usage (id, owner_id, generation_id, credits, created_at).
 // Its column names are the tasks side's words. Renaming them would break every file that still uses

@@ -5,7 +5,8 @@
 // A file may be a schema, or a contract file such as contracts/usage-v1.json (then its response.schema
 // or request.schema is used). The schema subset: type, required, properties (also inside a property) and enum.
 //
-// The rules (built from Google AIP-180, sorted as in module 8.3):
+// The rules (built from Google AIP-180, but simpler, and looser in places: AIP-180 forbids some removals
+// that these rules call risky; sorted as in module 8.3):
 //   response: a removed property, a changed type, or a required property becoming optional is breaking;
 //             an added enum value is risky; a new property, a removed enum value or an optional
 //             property becoming required is safe.

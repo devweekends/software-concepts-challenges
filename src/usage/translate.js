@@ -22,7 +22,8 @@ export function toUsageRecord(charge) {
   //   { ownerId, generationId, creditsCharged }  becomes  { account, call, credits }
   // A generationId of null (the waiting route) stays null. A charge of 0 credits is not a record: return null.
   // Refuse what cannot be a charge, with an Error that names the bad value: an ownerId that is not a whole
-  // number, or creditsCharged that is not a whole number of 0 or more (Number.isInteger helps).
+  // number, or creditsCharged that is not a whole number of 0 or more (Number.isInteger helps). Name the field
+  // in the message: the test looks for the word credits when creditsCharged is wrong.
   void charge;
   throw new Error('TODO(usage): toUsageRecord is not written yet (src/usage/translate.js)');
 }
