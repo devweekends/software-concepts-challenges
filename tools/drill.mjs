@@ -15,8 +15,13 @@
 //                              slow mode. Stop your own worker first. Press Ctrl+C to stop both.
 //   node tools/drill.mjs 8     starts a copy of Errand (drill-8/src/), the usage provider, on port 3001, runs a
 //                              consumer's contract test against it (drill-8/consumers/), and stops the copy.
+//   node tools/drill.mjs 9     makes the copy's own database (errand_drill_9, 200,004 tasks) the first time,
+//                              starts a copy of Errand (drill-9/src/) on port 3002, times a few searches, and
+//                              stops the copy. The database stays, for EXPLAIN. Your own database is not touched.
+//   node tools/drill.mjs 9 --remove   deletes the database errand_drill_9 again.
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 // Drills that start a broken copy of Errand, and the port each one uses.
 const PORTS = { 1: 3001, 4: 3001, 5: 3001, 6: 3001 };
@@ -32,9 +37,11 @@ const TEST_FILES = { 3: 'drill-3/generate-modes.check.js' };
 const WORKERS = { 7: 4020 };
 // Drills that start a copy of Errand as a provider and run a consumer's contract test against it.
 const CONTRACTS = { 8: { port: 3001, consumer: 'drill-8/consumers/invoice-export.json' } };
+// Drills that start a copy of Errand on a database of its own, filled with seeded tasks, and time its searches.
+const SEARCHES = { 9: { port: 3002, database: 'errand_drill_9' } };
 
 const number = process.argv[2];
-const ALL = [...Object.keys(PORTS), ...Object.keys(TEST_FILES), ...Object.keys(WORKERS), ...Object.keys(CONTRACTS)];
+const ALL = [...Object.keys(PORTS), ...Object.keys(TEST_FILES), ...Object.keys(WORKERS), ...Object.keys(CONTRACTS), ...Object.keys(SEARCHES)];
 if (!number || !ALL.includes(number)) {
   console.error(`Usage: node tools/drill.mjs <number>   (available drills: ${ALL.sort((a, b) => a - b).join(', ')})`);
   process.exit(1);
@@ -45,7 +52,94 @@ if (!process.env.DATABASE_URL) {
   process.exit(1);
 }
 
-if (number in CONTRACTS) {
+if (number in SEARCHES) {
+  const { port, database } = SEARCHES[number];
+  const folder = `drill-${number}`;
+  if (!existsSync(`${folder}/src/server.js`) || !existsSync(`${folder}/db/migrations`) || !existsSync('tools/seed-tasks.mjs')) {
+    console.error(`FAILED: ${folder}/src/server.js, ${folder}/db/migrations or tools/seed-tasks.mjs is missing. Run this from the project folder.`);
+    process.exit(1);
+  }
+  const { default: pg } = await import('pg');
+  const url = new URL(process.env.DATABASE_URL);
+  url.pathname = `/${database}`;
+  const admin = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  try { await admin.connect(); } catch (err) {
+    console.error(`FAILED: no answer from your database (${err.message}). Is it running? docker compose up -d`);
+    process.exit(1);
+  }
+  if (process.argv.includes('--remove')) {
+    await admin.query(`DROP DATABASE IF EXISTS ${database} WITH (FORCE)`);
+    await admin.end();
+    console.log(`Drill ${number}: the database ${database} is deleted.`);
+    process.exit(0);
+  }
+  // The copy signs in as this user. Its tasks are the 200,004 of tools/seed-tasks.mjs.
+  const email = 'drill-9@example.com';
+  const password = 'drill password, throwaway';
+  const exists = (await admin.query('SELECT 1 FROM pg_database WHERE datname = $1', [database])).rowCount === 1;
+  if (!exists) {
+    console.log(`Drill ${number}: making the copy's own database, ${database}, with its migrations (${folder}/db/migrations) and 200,004 tasks. Only the first time.`);
+    const started = performance.now();
+    await admin.query(`CREATE DATABASE ${database}`);
+    const migrated = spawnSync(process.execPath, [resolve('tools/migrate.mjs')], { cwd: folder, env: { ...process.env, DATABASE_URL: url.href }, encoding: 'utf8' });
+    if (migrated.status !== 0) {
+      await admin.query(`DROP DATABASE IF EXISTS ${database} WITH (FORCE)`);
+      console.error(`FAILED: the copy's migrations did not run:\n${migrated.stdout}${migrated.stderr}`);
+      process.exit(1);
+    }
+    process.env.PASSWORD_SCRYPT_N ??= '16384';
+    const { hashPassword } = await import(new URL(`../${folder}/src/auth/passwords.js`, import.meta.url).href);
+    const { seedTasks } = await import(new URL('./seed-tasks.mjs', import.meta.url).href);
+    const db = new pg.Client({ connectionString: url.href });
+    await db.connect();
+    const user = await db.query('INSERT INTO users (email, password_hash) VALUES ($1, $2) RETURNING id', [email, await hashPassword(password)]);
+    // Adding 200,000 rows to the indexes one at a time is slow. Building them once the rows are in is
+    // quick, so the copy's indexes on tasks are taken away, the rows go in, and the same indexes come back.
+    const { rows: indexes } = await db.query("SELECT indexname, indexdef FROM pg_indexes WHERE tablename = 'tasks' AND indexname <> 'tasks_pkey'");
+    for (const index of indexes) await db.query(`DROP INDEX ${index.indexname}`);
+    const added = await seedTasks(db, user.rows[0].id);
+    for (const index of indexes) await db.query(index.indexdef);
+    await db.query('ANALYZE tasks');
+    await db.end();
+    console.log(`Drill ${number}: ${added.toLocaleString('en')} tasks for ${email}, in ${((performance.now() - started) / 1000).toFixed(1)} s.`);
+  }
+  await admin.end();
+
+  const base = `http://127.0.0.1:${port}`;
+  console.log(`Drill ${number}: a copy of Errand (its code in ${folder}/src/) starts on ${base}, on its own database ${database}.`);
+  const copy = spawn(process.execPath, [`${folder}/src/server.js`], { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, PORT: String(port), DATABASE_URL: url.href, LOG_LEVEL: 'error' } });
+  const listening = await new Promise((done) => {
+    copy.stdout.on('data', (chunk) => { if (String(chunk).includes('listening')) done(true); });
+    copy.on('exit', () => done(false));
+  });
+  if (!listening) {
+    console.error(`FAILED: the copy did not start. Is port ${port} free?`);
+    process.exit(1);
+  }
+  try {
+    const signIn = await fetch(`${base}/auth/sign-in`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) });
+    if (signIn.status !== 200) throw new Error(`sign-in answered ${signIn.status}`);
+    const cookie = signIn.headers.get('set-cookie').split(';')[0];
+    console.log(`Drill ${number}: signed in as ${email}, who has 200,004 tasks. Each search, timed from here:`);
+    for (const [q, mode] of [['receive', 'plain'], ['receive', 'plain'], ['receive', 'plain'], ['recieve', 'typo'], ['running late', 'words']]) {
+      const path = `/tasks?q=${encodeURIComponent(q)}&mode=${mode}`;
+      const started = performance.now();
+      const response = await fetch(`${base}${path}`, { headers: { Cookie: cookie } });
+      const body = await response.json();
+      const ms = performance.now() - started;
+      const found = Array.isArray(body) ? `${body.length} task${body.length === 1 ? '' : 's'}` : JSON.stringify(body);
+      console.log(`  GET ${path.padEnd(38)} ${response.status}  ${found.padEnd(8)} ${ms.toFixed(0).padStart(5)} ms`);
+    }
+  } catch (err) {
+    console.error(`FAILED: ${err.message}`);
+    process.exitCode = 1;
+  } finally {
+    copy.kill();
+  }
+  console.log(`Drill ${number}: the copy on ${base} is stopped. Its database stays: docker compose exec db psql -U errand -d ${database}`);
+  console.log(`Drill ${number}: when you are done, delete it: node tools/drill.mjs 9 --remove`);
+  process.exit(process.exitCode ?? 0);
+} else if (number in CONTRACTS) {
   const { port, consumer } = CONTRACTS[number];
   const folder = `drill-${number}`;
   if (!existsSync(`${folder}/src/server.js`) || !existsSync(consumer) || !existsSync('tools/verify-contract.mjs')) {
