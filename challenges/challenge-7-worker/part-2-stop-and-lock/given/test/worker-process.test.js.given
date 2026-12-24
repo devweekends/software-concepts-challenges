@@ -1,0 +1,161 @@
+// test/worker-process.test.js (given in challenge 7, part 2)
+// The worker as a real program: node worker.js start, status, stop and cancel. Each test runs worker.js
+// as a child process, against your fake model API (fake/model-api.js) and a throwaway database, with a
+// lock file in a folder of its own. Your own worker and its .worker.lock are never touched.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import pg from 'pg';
+import { startFakeModelApi } from '../fake/model-api.js';
+import { createTempDatabase } from '../tools/temp-db.mjs';
+import { makeOwner, queueJob, waitFor } from './helpers/worker-data.js';
+
+let temp;
+let db;
+let fake;
+let lockDir;
+let env;
+
+before(async () => {
+  temp = await createTempDatabase();
+  db = new pg.Client({ connectionString: temp.url });
+  await db.connect();
+  fake = await startFakeModelApi({ slowMs: 3000 });
+  lockDir = mkdtempSync(join(tmpdir(), 'errand-worker-test-'));
+  env = {
+    ...process.env, DATABASE_URL: temp.url, PRACTICE_API_URL: fake.url, PRACTICE_API_KEY: fake.key,
+    WORKER_LOCK_FILE: join(lockDir, '.worker.lock'), WORKER_LEASE_MS: '1500',
+  };
+  delete env.CRASH_AT;
+  delete env.KILL_SEED;
+  delete env.NODE_TEST_CONTEXT;
+});
+after(async () => {
+  await db?.end();
+  await fake?.close();
+  await temp?.drop();
+  rmSync(lockDir, { recursive: true, force: true });
+});
+
+/**
+ * node worker.js <command>, run to its end. Not spawnSync: that would stop this process, and with it the
+ * fake model API, which runs in this process and must keep answering the worker.
+ * @returns {Promise<{ status: number | null, stdout: string, stderr: string }>}
+ */
+function run(...args) {
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, ['worker.js', ...args], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (chunk) => { stdout += chunk; });
+    child.stderr.on('data', (chunk) => { stderr += chunk; });
+    const timer = setTimeout(() => child.kill(), 60000);
+    child.on('exit', (status) => { clearTimeout(timer); resolve({ status, stdout, stderr }); });
+  });
+}
+
+/** node worker.js start, left running. */
+function startWorker() {
+  const child = spawn(process.execPath, ['worker.js', 'start'], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+  let output = '';
+  child.stdout.on('data', (chunk) => { output += chunk; });
+  child.stderr.on('data', (chunk) => { output += chunk; });
+  const exited = new Promise((resolve) => child.on('exit', (code) => resolve(code)));
+  return { child, exited, output: () => output };
+}
+
+async function endWorker(worker) {
+  await run('stop');
+  const code = await Promise.race([worker.exited, new Promise((resolve) => setTimeout(() => resolve('timeout'), 20000))]);
+  if (code === 'timeout') worker.child.kill();
+  return code;
+}
+
+test('start takes the lock; a second start is refused with a non-zero exit; status names the process', async () => {
+  const worker = startWorker();
+  try {
+    await waitFor(() => existsSync(env.WORKER_LOCK_FILE), 10000, 'the lock file');
+    const lock = JSON.parse(readFileSync(env.WORKER_LOCK_FILE, 'utf8'));
+    assert.equal(lock.pid, worker.child.pid, 'the lock file holds the worker\'s process id');
+    const second = await run('start');
+    assert.notEqual(second.status, 0, 'a second start must fail');
+    assert.match(second.stderr, /already running/);
+    const status = await run('status');
+    assert.match(status.stdout, new RegExp(`process ${worker.child.pid}`));
+  } finally {
+    assert.equal(await endWorker(worker), 0, 'the worker ends with exit code 0 after a stop');
+  }
+  assert.equal(existsSync(env.WORKER_LOCK_FILE), false, 'a worker that stops deletes its lock file');
+});
+
+test('a lock left by a process that is not running is removed on start', async () => {
+  // A real process id that has ended: start a node that ends at once, and keep its id.
+  const gone = spawnSync(process.execPath, ['-e', 'console.log(process.pid)'], { encoding: 'utf8' });
+  const deadPid = Number(gone.stdout.trim());
+  writeFileSync(env.WORKER_LOCK_FILE, JSON.stringify({ pid: deadPid, startedAt: '2026-12-24T09:00:00.000Z' }));
+  assert.match((await run('status')).stdout, /stale/);
+  const worker = startWorker();
+  try {
+    await waitFor(() => /stale lock/i.test(worker.output()), 10000, 'the stale lock line');
+    assert.match(worker.output(), new RegExp(`process ${deadPid}`));
+    await waitFor(() => existsSync(env.WORKER_LOCK_FILE) && JSON.parse(readFileSync(env.WORKER_LOCK_FILE, 'utf8')).pid === worker.child.pid, 10000, 'the new lock');
+  } finally {
+    await endWorker(worker);
+  }
+});
+
+test('a stop request lets the running step finish and be recorded, then the worker exits', async () => {
+  fake.setMode('slow');
+  try {
+    const owner = await makeOwner(db);
+    const { jobId } = await queueJob(db, owner);
+    const worker = startWorker();
+    const charged = () => fake.calls().filter((c) => c.idempotencyKey === `job-${jobId}:generate` && c.charged > 0).length;
+    await waitFor(() => charged() === 1, 10000, 'the call to reach the fake');
+    const stop = await run('stop');
+    assert.equal(stop.status, 0);
+    assert.match(stop.stdout, /stopped/);
+    assert.equal(await worker.exited, 0);
+    const row = (await db.query(`SELECT j.status, (SELECT count(*)::int FROM job_steps s WHERE s.job_id = j.id) AS steps
+                                   FROM jobs j WHERE j.id = $1`, [jobId])).rows[0];
+    assert.deepEqual(row, { status: 'done', steps: 1 }, 'the step that was running finished and was recorded');
+    assert.equal(charged(), 1);
+  } finally {
+    fake.setMode('normal');
+  }
+});
+
+test('a stop request made before a start is not for the new worker', async () => {
+  await db.query('UPDATE worker_control SET stop_requested_at = now()');
+  const worker = startWorker();
+  try {
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+    assert.equal(worker.child.exitCode, null, 'the worker is still running');
+  } finally {
+    await endWorker(worker);
+  }
+});
+
+test('cancel: the running call is aborted, and the job stays cancelled', async () => {
+  fake.setMode('slow');
+  try {
+    const owner = await makeOwner(db);
+    const { jobId, generationId } = await queueJob(db, owner);
+    const worker = startWorker();
+    await waitFor(() => fake.calls().some((c) => c.idempotencyKey === `job-${jobId}:generate`), 10000, 'the call to reach the fake');
+    const cancel = await run('cancel', String(jobId));
+    assert.match(cancel.stdout, /cancelled/);
+    // The worker notices at its next lease renewal (every 500 ms here) and aborts the call.
+    await waitFor(() => /job left: it was cancelled/.test(worker.output()), 5000, 'the worker to abort the call');
+    await endWorker(worker);
+    const job = (await db.query('SELECT status FROM jobs WHERE id = $1', [jobId])).rows[0];
+    const generation = (await db.query('SELECT status, error FROM generations WHERE id = $1', [generationId])).rows[0];
+    assert.equal(job.status, 'cancelled');
+    assert.deepEqual(generation, { status: 'failed', error: 'cancelled by the user' });
+  } finally {
+    fake.setMode('normal');
+  }
+});
