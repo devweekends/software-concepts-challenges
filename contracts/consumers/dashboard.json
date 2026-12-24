@@ -1,0 +1,20 @@
+{
+  "consumer": "dashboard",
+  "about": "What tools/usage-dashboard.mjs reads from the usage API, and nothing more. Written by the dashboard's team. The provider runs node tools/verify-contract.mjs on every change: when it fails, the change would break the dashboard.",
+  "interactions": [
+    {
+      "name": "the credits of one day",
+      "request": { "method": "GET", "path": "/usage/v1/days/2026-12-01" },
+      "status": 200,
+      "body": {
+        "type": "object",
+        "required": ["date", "credits", "state"],
+        "properties": {
+          "date": { "type": "string" },
+          "credits": { "type": "number" },
+          "state": { "type": "string", "enum": ["open", "closed"] }
+        }
+      }
+    }
+  ]
+}
