@@ -28,7 +28,9 @@ export function settingsFrom(env = process.env) {
   };
 }
 
-/** A step that failed for a reason that may pass (no answer, a 500) is tried again, up to this many claims. */
+/** A step that failed for a reason that may pass (no answer, a 500) is tried again, up to this many claims.
+ *  It is not given back at once: the job keeps its lease, which runs out, and then the sweep claims it
+ *  again. So a short outage of the model API costs one lease of waiting, not all the tries in a row. */
 export const MAX_ATTEMPTS = 3;
 
 /** Thrown into a running call when the worker must stop now (a second Ctrl+C). */
@@ -179,8 +181,7 @@ export function createWorker({
       return;
     }
     if (job.attempts < MAX_ATTEMPTS) {
-      await store.releaseJob(job);
-      log.warn('step failed, the job will be tried again with the same key', { layer: 'worker', jobId: job.id, attempt: job.attempts, err });
+      log.warn('step failed; the job is tried again with the same key when its lease runs out', { layer: 'worker', jobId: job.id, attempt: job.attempts, err });
       return;
     }
     await store.endJob(job, 'failed', `failed after ${job.attempts} attempts: ${err.message}`);
