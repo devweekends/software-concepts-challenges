@@ -1,6 +1,6 @@
 # Challenge 7, part 3: the kill test
 
-Goal: prove that the worker survives being killed at any point. You add four named crash points to your own worker, `CRASH_AT=after-claim | after-charge | after-read | after-save`, and a random one picked from a seed, `KILL_SEED=<n>`. The provided kill test kills your worker at each point, starts it again, and checks that every job finished once and that the model API charged once per job. This is the production bar: a worker that passes it can lose its battery, its terminal or its process at any line. Then a drill: a copy of the worker charges twice, and you find out why from its log and the database.
+Goal: prove that the worker survives being killed at four named points and at a random one. You add four named crash points to your own worker, `CRASH_AT=after-claim | after-charge | after-read | after-save`, and a random one picked from a seed, `KILL_SEED=<n>`. The provided kill test kills your worker at each point, starts it again, and checks that every job finished once and that the model API charged once per job. This is the production bar: a worker that passes it can lose its battery, its terminal or its process at any of these points. Then a drill: a copy of the worker charges twice, and you find out why from its log and the database.
 
 ## 101: words you need
 
