@@ -1,6 +1,7 @@
 // src/usage/index.js (provided in challenge 8)
-// The front door of the usage context. Code outside src/usage/ imports from this file only, and never
-// touches the usage table: the tasks side, the daily limit and the worker all come through here.
+// The front door of the usage context. App code outside src/usage/ (src/, worker/, worker.js) imports
+// from this file only, and never touches the usage table: the tasks side, the daily limit and the worker
+// all come through here. Tests and tools may still read the table to check results.
 // Other programs (the dashboard) come through the HTTP contract instead: GET /usage/v1/days/:date.
 import { insertRecord, totalBetween } from './records.js';
 import { dayWindow } from './report.js';
