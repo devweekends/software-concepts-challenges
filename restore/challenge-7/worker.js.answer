@@ -83,7 +83,7 @@ async function stop() {
     await closePool();
   }
   console.log(`Stop requested. Waiting for process ${lock.pid} to finish its running steps...`);
-  // The worker reads the request at its next safe point: before each claim and step, and every 10 seconds.
+  // The worker reads the request when it looks for new work: when it starts, every 10 seconds and when a job ends.
   for (let waited = 0; waited < 120; waited++) {
     if (!readLock(LOCK)) { console.log('The worker stopped.'); return; }
     await sleep(1000);
