@@ -1,0 +1,8 @@
+-- If 009 ran before its primary key was added, a migration cannot be edited after it has run:
+-- a new number adds the key. On a database that already has it, this does nothing.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'job_steps'::regclass AND contype = 'p') THEN
+    ALTER TABLE job_steps ADD PRIMARY KEY (job_id, step);
+  END IF;
+END $$;

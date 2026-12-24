@@ -1,0 +1,157 @@
+// test/async-generate.test.js (provided in challenge 4)
+// Generate in the background, end to end. The test starts its own practice API inside this
+// process (the same code as the container, with short delays and short retry waits) and points
+// its webhooks at the Errand this test starts. Nothing here calls the practice API in Docker.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
+import pg from 'pg';
+import { createPracticeServer } from '../practice-api/server.js';
+import { signedInUser, removeUsers } from './helpers/session.js';
+import { startServer } from '../src/server.js';
+
+const KEY = 'pk_practice_test_key_for_async_tests';
+const SECRET = 'whsec_test_secret_for_async_tests';
+let errand;
+let practice;
+let practiceUrl;
+let user;
+let taskId;
+const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
+
+before(async () => {
+  // Challenge 7: Generate now leaves the work to the worker. These tests are about challenge 4's timer and
+  // webhook, so they ask for that way.
+  process.env.GENERATE_WITH = 'timer';
+  process.env.PRACTICE_WEBHOOK_SECRET = SECRET;
+  errand = await startServer(0);
+  practice = createPracticeServer({
+    mode: 'test', testKey: KEY, minDelayMs: 20, maxDelayMs: 50, retryAfterSeconds: 1,
+    webhookUrl: `${errand.base}/webhooks/practice`, webhookSecret: SECRET, retrySeconds: [0.1, 0.2, 0.4],
+  });
+  await new Promise((resolve) => practice.server.listen(0, '127.0.0.1', resolve));
+  practiceUrl = `http://127.0.0.1:${practice.server.address().port}`;
+  process.env.PRACTICE_API_URL = practiceUrl;
+  process.env.PRACTICE_API_KEY = KEY;
+  await db.connect();
+  // Challenge 5: a signed-in user of this file's own. Its five presses spend 200 credits: the fifth is
+  // checked at 160 and passes, so the file fits the daily limit exactly. A sixth press would get 429.
+  user = await signedInUser(errand.base, { label: 'async' });
+  taskId = (await db.query("INSERT INTO tasks (owner_id, title) VALUES ($1, 'async-test: write the agenda') RETURNING id", [user.id])).rows[0].id;
+});
+
+after(async () => {
+  practice.stopTimers();
+  practice.server.closeAllConnections();
+  practice.server.close();
+  await removeUsers(db, [user?.id]);
+  await db.query("DELETE FROM webhook_deliveries WHERE delivery_id LIKE 'test-%'");
+  await db.end();
+  errand.server.close();
+});
+
+const admin = (path, body) => fetch(`${practiceUrl}${path}`, { method: 'POST', headers: { Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+const press = () => fetch(`${errand.base}/tasks/${taskId}/generations`, { method: 'POST', headers: { Cookie: user.cookie } });
+
+/** Asks the status address until the generation is no longer waiting, or gives up after a few seconds. */
+async function waitUntilFinished(statusUrl) {
+  for (let i = 0; i < 60; i++) {
+    const status = await (await fetch(`${errand.base}${statusUrl}`, { headers: { Cookie: user.cookie } })).json();
+    if (status.status === 'done' || status.status === 'failed') return status;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  throw new Error('the generation was still waiting after 6 seconds');
+}
+
+/** Sends a webhook to Errand as the practice API would, signed with any secret and time we choose. */
+function sendWebhook({ id, body, secret = SECRET, timestamp = Math.floor(Date.now() / 1000) }) {
+  const signature = createHmac('sha256', secret).update(`${id}.${timestamp}.${body}`).digest('hex');
+  return fetch(`${errand.base}/webhooks/practice`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'webhook-id': id, 'webhook-timestamp': String(timestamp), 'webhook-signature': `v1=${signature}` },
+    body,
+  });
+}
+
+test('Generate answers 202 at once, with a status address', async () => {
+  const started = Date.now();
+  const response = await press();
+  assert.equal(response.status, 202);
+  const body = await response.json();
+  assert.match(body.statusUrl, /^\/generations\/[0-9]+$/);
+  assert.ok(Date.now() - started < 1000, 'Generate should answer before the work is done');
+});
+
+test('the webhook brings the result, and the status says done', async () => {
+  const { statusUrl } = await (await press()).json();
+  const status = await waitUntilFinished(statusUrl);
+  assert.equal(status.status, 'done');
+  assert.match(status.text, /write the agenda/);
+});
+
+test('each call writes one usage row with the 40 credits it spent', async () => {
+  const { generationId, statusUrl } = await (await press()).json();
+  await waitUntilFinished(statusUrl);
+  const rows = (await db.query('SELECT credits FROM usage WHERE generation_id = $1', [generationId])).rows;
+  assert.deepEqual(rows, [{ credits: 40 }]);
+});
+
+test('a webhook signed with the wrong secret is refused with 401', async () => {
+  const response = await sendWebhook({ id: 'test-bad-secret', body: '{"type":"job.completed","jobId":"job_x","text":"forged"}', secret: 'not-the-secret' });
+  assert.equal(response.status, 401);
+});
+
+test('a webhook whose body changed after signing is refused', async () => {
+  const id = 'test-changed-body';
+  const timestamp = Math.floor(Date.now() / 1000);
+  const signed = '{"type":"job.completed","jobId":"job_x","text":"real"}';
+  const signature = createHmac('sha256', SECRET).update(`${id}.${timestamp}.${signed}`).digest('hex');
+  const response = await fetch(`${errand.base}/webhooks/practice`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'webhook-id': id, 'webhook-timestamp': String(timestamp), 'webhook-signature': `v1=${signature}` },
+    body: signed.replace('real', 'fake'),
+  });
+  assert.equal(response.status, 401);
+});
+
+test('a webhook from more than five minutes ago is refused, even with a good signature', async () => {
+  const response = await sendWebhook({ id: 'test-old', body: '{"type":"job.completed","jobId":"job_x","text":"old"}', timestamp: Math.floor(Date.now() / 1000) - 301 });
+  assert.equal(response.status, 401);
+});
+
+test('a delivery sent twice is handled once', async () => {
+  await admin('/admin/duplicate-deliveries', { on: true });
+  try {
+    const { generationId, statusUrl } = await (await press()).json();
+    await waitUntilFinished(statusUrl);
+    await new Promise((resolve) => setTimeout(resolve, 500)); // the second copy arrives 200 ms after the first
+    const tries = practice.deliveries().filter((d) => d.status === 200);
+    const last = tries.at(-1);
+    assert.equal(tries.filter((d) => d.deliveryId === last.deliveryId).length, 2, 'the practice API should have sent the delivery twice');
+    const seen = (await db.query('SELECT count(*)::int AS n FROM webhook_deliveries WHERE delivery_id = $1', [last.deliveryId])).rows[0].n;
+    assert.equal(seen, 1);
+    const done = (await db.query("SELECT count(*)::int AS n FROM generations WHERE id = $1 AND status = 'done'", [generationId])).rows[0].n;
+    assert.equal(done, 1);
+  } finally {
+    await admin('/admin/duplicate-deliveries', { on: false });
+  }
+});
+
+test('a 429 that asks for a long wait fails the generation at once, and says when to try again', async () => {
+  await admin('/admin/next-429', { count: 1, retryAfterSeconds: 7200 });
+  const started = Date.now();
+  const { statusUrl } = await (await press()).json();
+  const status = await waitUntilFinished(statusUrl);
+  assert.equal(status.status, 'failed');
+  assert.match(status.error, /try again in 7200 seconds/);
+  assert.ok(Date.now() - started < 5000, 'Errand should not wait two hours inside one timer');
+});
+
+test('a 429 is retried after Retry-After, and the generation still finishes', async () => {
+  await admin('/admin/next-429', { count: 1 });
+  const started = Date.now();
+  const { statusUrl } = await (await press()).json();
+  const status = await waitUntilFinished(statusUrl);
+  assert.equal(status.status, 'done');
+  assert.ok(Date.now() - started >= 1000, 'Errand should wait at least the 1 second that Retry-After asked for');
+});

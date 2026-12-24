@@ -7,6 +7,7 @@
 //   node tools/restore.mjs 4    the end of challenge 4: everything in 3, plus Generate in the background and the webhook
 //   node tools/restore.mjs 5    the end of challenge 5: everything in 4, plus sign-in, sessions, owner checks and the limit
 //   node tools/restore.mjs 6    the end of challenge 6: everything in 5, plus "Sign in with" the local provider
+//   node tools/restore.mjs 7    the end of challenge 7: everything in 6, plus the worker, its stop, its lock and the kill test
 // Read the answers after you have tried the challenge yourself. If you use a restore, say so.
 //
 // The answers are in restore/challenge-<n>/, laid out like the project, each file with .answer added to its
@@ -17,7 +18,7 @@ import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 
-const LAST = 6;
+const LAST = 7;
 const WHAT = {
   0: 'end of challenge 0: .env, .gitignore, the hook, Docker, migration 001',
   1: 'end of challenge 1: the above, plus priority through every layer',
@@ -26,6 +27,7 @@ const WHAT = {
   4: 'end of challenge 4: the above, plus Generate in the background, the webhook and retries',
   5: 'end of challenge 5: the above, plus sign-up, sign-in, sessions, owner checks and the daily credit limit',
   6: 'end of challenge 6: the above, plus "Sign in with" the local provider: state, nonce, PKCE and token refresh',
+  7: 'end of challenge 7: the above, plus the worker: claim, four checks, lease, checkpoints, stop, lock file and the kill test',
 };
 
 const target = process.argv[2];

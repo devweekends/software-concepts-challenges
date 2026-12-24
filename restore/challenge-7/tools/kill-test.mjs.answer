@@ -1,0 +1,208 @@
+// tools/kill-test.mjs (given in challenge 7, part 3)
+// The kill test: the production bar for the worker. It kills your worker at each of the four named points,
+// starts it again, and checks that every job still finishes once and that the model API charged once
+// per job. Then it does the same at a point picked from a seed, and prints the seed.
+//
+//   node tools/kill-test.mjs                  the four points, then one run with a random seed
+//   node tools/kill-test.mjs after-charge     one point only (after-claim, after-charge, after-read, after-save)
+//   node tools/kill-test.mjs --seed 4711      only the seeded run, with that seed (to run a failure again)
+//
+// It runs your worker.js as a real process, against your fake model API (fake/model-api.js, which writes
+// a charge down before it answers) and a throwaway database of its own, so your own Errand, your worker
+// and its .worker.lock are never touched. The lease is 3 seconds here instead of 30, so a restart does not
+// wait long for the lease of a killed worker to run out; everything else is as in the course.
+import { spawn } from 'node:child_process';
+import { mkdtempSync, rmSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import pg from 'pg';
+import { startFakeModelApi } from '../fake/model-api.js';
+import { createTempDatabase } from './temp-db.mjs';
+
+const POINTS = ['after-claim', 'after-charge', 'after-read', 'after-save'];
+try { process.loadEnvFile('.env'); } catch { /* the settings may already be in the environment */ }
+if (!existsSync('worker.js')) {
+  console.error('FAILED: run this from the project folder (the one with worker.js).');
+  process.exit(1);
+}
+
+const args = process.argv.slice(2);
+const seedArg = args.indexOf('--seed');
+const onlySeed = seedArg >= 0 ? Number(args[seedArg + 1]) : null;
+const onlyPoint = POINTS.find((p) => args.includes(p)) ?? null;
+if (seedArg >= 0 && !Number.isInteger(onlySeed)) { console.error('Usage: node tools/kill-test.mjs --seed <a whole number>'); process.exit(1); }
+
+const fake = await startFakeModelApi();
+const temp = await createTempDatabase();
+const db = new pg.Client({ connectionString: temp.url });
+await db.connect();
+const lockDir = mkdtempSync(join(tmpdir(), 'errand-kill-test-'));
+const workerEnv = {
+  ...process.env,
+  DATABASE_URL: temp.url,
+  PRACTICE_API_URL: fake.url,
+  PRACTICE_API_KEY: fake.key,
+  WORKER_LOCK_FILE: join(lockDir, '.worker.lock'),
+  WORKER_LEASE_MS: '3000',
+  LOG_LEVEL: 'warn',
+};
+delete workerEnv.CRASH_AT;
+delete workerEnv.KILL_SEED;
+delete workerEnv.NODE_TEST_CONTEXT;
+
+/** Runs `node worker.js <command>` and collects its output. */
+function runWorker(command, extraEnv = {}, timeoutMs = 30000) {
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, ['worker.js', command], { env: { ...workerEnv, ...extraEnv }, stdio: ['ignore', 'pipe', 'pipe'] });
+    let output = '';
+    child.stdout.on('data', (chunk) => { output += chunk; });
+    child.stderr.on('data', (chunk) => { output += chunk; });
+    const timer = setTimeout(() => { output += `\n[kill-test: still running after ${timeoutMs} ms, ended by the kill test]`; child.kill(); }, timeoutMs);
+    child.on('exit', (code, signal) => { clearTimeout(timer); resolve({ code, signal, output, timedOut: output.includes('[kill-test: still running') }); });
+  });
+}
+
+/** Starts the worker and returns it while it runs. */
+function startWorker() {
+  const child = spawn(process.execPath, ['worker.js', 'start'], { env: workerEnv, stdio: ['ignore', 'pipe', 'pipe'] });
+  let output = '';
+  child.stdout.on('data', (chunk) => { output += chunk; });
+  child.stderr.on('data', (chunk) => { output += chunk; });
+  const exited = new Promise((resolve) => child.on('exit', (code, signal) => resolve({ code, signal })));
+  return { child, exited, output: () => output };
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const chargesFor = (jobId) => fake.calls().filter((call) => call.idempotencyKey === `job-${jobId}:generate` && call.charged > 0).length;
+const callsWithoutKey = () => fake.calls().filter((call) => !call.idempotencyKey).length;
+
+async function newScenario(jobCount) {
+  const email = `kill-test-${Math.random().toString(36).slice(2, 10)}@example.com`;
+  const userId = (await db.query('INSERT INTO users (email) VALUES ($1) RETURNING id', [email])).rows[0].id;
+  await db.query("INSERT INTO sessions (id, user_id, expires_at) VALUES (md5(random()::text), $1, now() + interval '1 hour')", [userId]);
+  const taskId = (await db.query("INSERT INTO tasks (owner_id, title) VALUES ($1, 'Kill test: plan the week') RETURNING id", [userId])).rows[0].id;
+  const jobs = [];
+  for (let i = 0; i < jobCount; i++) {
+    const row = (await db.query(
+      `WITH g AS (INSERT INTO generations (owner_id, task_id) VALUES ($1, $2) RETURNING id, owner_id, task_id),
+            j AS (INSERT INTO jobs (generation_id, owner_id, task_id, prompt)
+                  SELECT g.id, g.owner_id, g.task_id, 'Kill test: plan the week' FROM g RETURNING id)
+       SELECT j.id AS job_id, g.id AS generation_id FROM g, j`, [userId, taskId])).rows[0];
+    jobs.push({ jobId: row.job_id, generationId: row.generation_id });
+  }
+  return jobs;
+}
+
+async function jobRow(jobId) {
+  return (await db.query(
+    `SELECT j.status, j.attempts,
+            (SELECT count(*)::int FROM job_steps s WHERE s.job_id = j.id) AS steps,
+            (SELECT count(*)::int FROM usage u WHERE u.generation_id = j.generation_id) AS usage_rows,
+            (SELECT coalesce(sum(credits), 0)::int FROM usage u WHERE u.generation_id = j.generation_id) AS credits,
+            g.status AS generation_status, g.text
+       FROM jobs j JOIN generations g ON g.id = j.generation_id WHERE j.id = $1`, [jobId])).rows[0];
+}
+
+/** What the database and the fake must show right after the kill, for the job that was killed. */
+async function checkAfterKill(point, jobId) {
+  const row = await jobRow(jobId);
+  const charged = chargesFor(jobId);
+  const problems = [];
+  const expect = (ok, text) => { if (!ok) problems.push(text); };
+  expect(row?.status === 'running', `the killed job should still say running, not ${row?.status}`);
+  if (point === 'after-claim') expect(charged === 0, `nothing should be charged yet, but the fake charged ${charged}`);
+  else expect(charged === 1, `the fake should have charged once, not ${charged}`);
+  if (point === 'after-save') expect(row?.steps === 1 && row?.usage_rows === 1, `the step and one usage row should be saved (steps ${row?.steps}, usage rows ${row?.usage_rows})`);
+  else expect(row?.steps === 0, `no step should be saved yet, but ${row?.steps} is`);
+  return { row, charged, problems };
+}
+
+/** After the restart: every job finished once, one charge each. */
+async function checkFinished(jobs) {
+  const problems = [];
+  for (const { jobId } of jobs) {
+    const row = await jobRow(jobId);
+    const charged = chargesFor(jobId);
+    if (row?.status !== 'done') problems.push(`job ${jobId} is ${row?.status}, not done`);
+    if (row?.generation_status !== 'done' || !row?.text) problems.push(`job ${jobId}: its generation is ${row?.generation_status}, with ${row?.text ? 'text' : 'no text'}`);
+    if (row?.steps !== 1) problems.push(`job ${jobId} has ${row?.steps} recorded steps, not 1`);
+    if (row?.usage_rows !== 1 || row?.credits !== 40) problems.push(`job ${jobId} has ${row?.usage_rows} usage rows (${row?.credits} credits), not 1 row of 40`);
+    if (charged !== 1) problems.push(`the fake charged job ${jobId} ${charged} times, not once`);
+  }
+  return problems;
+}
+
+/** One kill and one restart. extraEnv sets CRASH_AT or KILL_SEED for the first run only. */
+async function scenario(label, extraEnv, jobCount) {
+  const jobs = await newScenario(jobCount);
+  const firstCall = fake.calls().length;
+  const chargesInRun = () => fake.calls().slice(firstCall).filter((call) => call.charged > 0).length;
+  console.log(`\n== ${label}: ${jobCount} jobs (${jobs.map((j) => j.jobId).join(', ')})`);
+  const first = await runWorker('start', extraEnv);
+  const plan = /kill plan: (.*)/.exec(first.output)?.[1];
+  if (plan) console.log(`   ${plan}`);
+  const crash = /crash: ending the worker at (\S+) \(job (\d+)\)/.exec(first.output);
+  const problems = [];
+  if (!crash) {
+    problems.push(first.timedOut
+      ? 'the worker never killed itself: is crashIf() called at that point, and does CRASH_AT/KILL_SEED reach it?'
+      : `the worker ended without the crash line (exit ${first.code}). Its output:\n${first.output.trim().split('\n').slice(-8).join('\n')}`);
+    return { label, problems };
+  }
+  const [, point, killedJob] = crash;
+  console.log(`   killed at ${point}, job ${killedJob}: exit code ${first.code}${first.signal ? `, signal ${first.signal}` : ''}`);
+  const afterKill = await checkAfterKill(point, Number(killedJob));
+  console.log(`   right after the kill: job ${killedJob} ${afterKill.row?.status}, attempt ${afterKill.row?.attempts}, steps ${afterKill.row?.steps}, usage rows ${afterKill.row?.usage_rows}, charged ${afterKill.charged}; lock file ${existsSync(workerEnv.WORKER_LOCK_FILE) ? 'left behind' : 'gone'}`);
+  problems.push(...afterKill.problems);
+
+  // Start again, with no crash this time, and wait until every job of this run has ended.
+  const again = startWorker();
+  const ids = jobs.map((j) => j.jobId);
+  const deadline = Date.now() + 40000;
+  for (;;) {
+    const open = (await db.query("SELECT count(*)::int AS n FROM jobs WHERE id = ANY($1) AND status IN ('queued', 'running')", [ids])).rows[0].n;
+    if (open === 0) break;
+    if (Date.now() > deadline) { problems.push(`after the restart, ${open} jobs were still waiting or running after 40 seconds`); break; }
+    await sleep(200);
+  }
+  const stop = await runWorker('stop');
+  const ended = await Promise.race([again.exited, sleep(20000).then(() => null)]);
+  if (!ended) { again.child.kill(); problems.push('the restarted worker did not stop after node worker.js stop'); }
+  else if (ended.code !== 0) problems.push(`the restarted worker ended with exit code ${ended.code}, not 0`);
+  if (!/stale lock/i.test(again.output())) problems.push('the restart did not say that it removed the stale lock');
+  if (!/stopped/i.test(stop.output)) problems.push(`node worker.js stop said: ${stop.output.trim()}`);
+  console.log(`   restart: ${(/Removed a stale lock[^\n]*/.exec(again.output()) ?? ['(no stale lock line)'])[0]}`);
+  problems.push(...(await checkFinished(jobs)));
+  if (chargesInRun() !== jobs.length) problems.push(`the fake charged ${chargesInRun()} times for ${jobs.length} jobs`);
+  if (callsWithoutKey() > 0) problems.push(`${callsWithoutKey()} calls reached the fake without an Idempotency-Key`);
+  const summary = [];
+  for (const id of ids) summary.push(`job ${id}: ${(await jobRow(id))?.status}, charged ${chargesFor(id)}`);
+  console.log(`   after the restart: ${summary.join('; ')}; the fake charged ${chargesInRun()} times in this run`);
+  return { label, problems };
+}
+
+const results = [];
+try {
+  if (onlySeed === null) {
+    for (const point of onlyPoint ? [onlyPoint] : POINTS) results.push(await scenario(`CRASH_AT=${point}`, { CRASH_AT: point }, 2));
+  }
+  if (!onlyPoint) {
+    const seed = onlySeed ?? Math.floor(Math.random() * 1_000_000);
+    console.log(`\nKILL_SEED=${seed}   (to run this again: node tools/kill-test.mjs --seed ${seed})`);
+    results.push(await scenario(`KILL_SEED=${seed}`, { KILL_SEED: String(seed) }, 4));
+  }
+} finally {
+  await db.end();
+  await fake.close();
+  await temp.drop();
+  rmSync(lockDir, { recursive: true, force: true });
+}
+
+console.log('\nKill test results');
+for (const { label, problems } of results) {
+  console.log(`${problems.length === 0 ? 'PASS' : 'FAIL'}  ${label}`);
+  for (const problem of problems) console.log(`      ${problem}`);
+}
+const failed = results.filter((r) => r.problems.length > 0).length;
+console.log(failed === 0 ? `\nAll ${results.length} runs passed: every job finished once, and each was charged once.` : `\n${failed} of ${results.length} runs failed.`);
+process.exitCode = failed === 0 ? 0 : 1;
