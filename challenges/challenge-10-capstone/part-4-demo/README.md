@@ -29,9 +29,9 @@ Goal: five minutes on video that show your Errand doing the seven things of the 
 | 1 | Fill in `DEMO-SCRIPT.md`: a row for each item, with a time | |
 | 2 | `node tools/check-demo.mjs --script-only` | `PASS` for each of the seven items and for the total |
 | 3 | Rehearse once, with a timer. Write how long it took in `DEMO-SCRIPT.md`, and cut what ran over | |
-| 4 | Ask your mentor for your question (it can come with your pack), and write it and your answer in `DEFENCE.md` | |
+| 4 | Ask your mentor for your question (it can come with your pack), and write it and your answer in `DEFENCE.md`. A voice note or a labelled diagram with a link counts too; also write the limit of your answer in a sentence there | |
 | 5 | Record: `node tools/check.mjs --capstone` on camera first (it runs `npm test` inside it), then the script. Any recording tool on your laptop works; no paid service is needed | |
-| 6 | Put the link in `DEMO.md`, then `node tools/check-demo.mjs` | every line `PASS`, the last one `DEMO.md holds one link (the recording)` |
+| 6 | Put the link in `DEMO.md`, then `node tools/check-demo.mjs` | every line `PASS`, with `DEMO.md holds one link (the recording)` just before the `RESULT` line |
 | 7 | `node --test challenges/challenge-10-capstone/part-4-demo/verify.mjs` | Every check passes once `results.md` is written |
 
 The check in step 5 is not in the five minutes. Phone only: write the script and rehearse it aloud with the recorded outputs of the course; the recording needs a laptop.
@@ -49,7 +49,9 @@ git tag -a -f capstone-1 -m "capstone-1"
 git push -f origin capstone-1
 ```
 
-`git status --short` should list nothing but folders you keep out of Git on purpose: `restore-backup/` if you used a restore, and your mentor's pack folder. Never commit your mentor's pack: your repository is public, and the pack would show the fault to the next learner. The workflow sees only what is committed. The workflow `.github/workflows/capstone.yml` runs on that tag on GitHub: it starts the database and the practice API, writes a `.env` from `.env.example` for the run, and runs `node tools/check.mjs --capstone`. Its log ends with the `CAPSTONE:` line. Your mentor reads that log, your `FAULT.md`, your `DEFENCE.md` and your recording.
+`git status --short` should list nothing but folders you keep out of Git on purpose, such as `restore-backup/` if you used a restore. Git ignores your mentor's pack folder (`packs/.gitignore`). Never add it anyway: your repository is public, and the pack would show the fault to the next learner. The workflow sees only what is committed. The workflow `.github/workflows/capstone.yml` runs on that tag on GitHub: it starts the database and the practice API, writes a `.env` from `.env.example` for the run, and runs `node tools/check.mjs --capstone`. Near the end of its log are the `CAPSTONE:` and `RESULT:` lines. Your mentor reads that log, your `FAULT.md`, your `DEFENCE.md` and your recording.
+
+**Do not change `.github/workflows/capstone.yml`.** The capstone check compares it with the course's copy, and a changed file scores the checks 0, which fails the capstone. If a run is red, read its first `FAIL` line and fix your code. If it is red before the `CAPSTONE:` line, in a step such as starting the database or installing, the problem may be the course's: post the link of the run in the course's help thread, and do not edit the workflow to make it pass.
 
 ## Results
 
