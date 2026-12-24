@@ -2,7 +2,7 @@
 
 Five minutes in all. One row for each of the seven checklist items: what you will show on screen and say, and how long it takes, in minutes and seconds (`0:40`). Keep the numbers 1 to 7 in the first column: `node tools/check-demo.mjs` reads them. Replace every text in angle brackets.
 
-Before the recording starts (not counted in the five minutes): `node tools/check.mjs --capstone` on camera (it runs `npm test` inside it), so the first thing your mentor sees is a clean machine.
+On camera, before item 1 (not counted in the five minutes): with your worker stopped, `node tools/check.mjs --capstone` (it runs `npm test` inside it), so the first thing your mentor sees is a clean machine. Then start your worker again, and the provider for item 4.
 
 | # | Checklist item | What I show and say | Time |
 |---|---|---|---|

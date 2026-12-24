@@ -15,7 +15,7 @@ Goal: five minutes on video that show your Errand doing the seven things of the 
 | # | Item | A hint of what to show |
 |---|---|---|
 | 1 | One task traced from the form to the database and back, each shape named | the request body, the DTO, the domain model, the row, the view model (module 1) |
-| 2 | The worker stopped mid-task and resumed, with one charge | stop it during a job, start it again, the fake's or the practice API's charges (module 7) |
+| 2 | The worker stopped mid-task and resumed, with one charge | kill it during a job as in challenge 7 (`Stop-Process -Force`, not `node worker.js stop`), start it again, the practice API's one charge (module 7) |
 | 3 | A test run against the fake model API | one test file of module 3, and how long it took |
 | 4 | Sign-in with the local identity provider, and what each of the three tokens proves | the ID token, the access token, the refresh token (module 6) |
 | 5 | A misspelled search that still finds the task | `recieve` in the typo search (module 9) |
@@ -30,7 +30,7 @@ Goal: five minutes on video that show your Errand doing the seven things of the 
 | 2 | `node tools/check-demo.mjs --script-only` | `PASS` for each of the seven items and for the total |
 | 3 | Rehearse once, with a timer. Write how long it took in `DEMO-SCRIPT.md`, and cut what ran over | |
 | 4 | Ask your mentor for your question (it can come with your pack), and write it and your answer in `DEFENCE.md`. A voice note or a labelled diagram with a link counts too; also write the limit of your answer in a sentence there | |
-| 5 | Record: `node tools/check.mjs --capstone` on camera first (it runs `npm test` inside it), then the script. Any recording tool on your laptop works; no paid service is needed | |
+| 5 | Record: stop your worker (`node worker.js stop`), then run `node tools/check.mjs --capstone` on camera first (it runs `npm test` inside it). After its `RESULT` line, start the provider (`docker compose --profile auth up -d`) and your worker (`node worker.js start`), then follow the script. Any recording tool on your laptop works; no paid service is needed | |
 | 6 | Put the link in `DEMO.md`, then `node tools/check-demo.mjs` | every line `PASS`, with `DEMO.md holds one link (the recording)` just before the `RESULT` line |
 | 7 | `node --test challenges/challenge-10-capstone/part-4-demo/verify.mjs` | Every check passes once `results.md` is written |
 
