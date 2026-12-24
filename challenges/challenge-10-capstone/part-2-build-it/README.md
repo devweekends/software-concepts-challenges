@@ -49,7 +49,7 @@ For each failing area, three steps: which module's test failed (its name says), 
 
 ## The example
 
-`node tools/restore.mjs 10` puts in the example feature, shared task lists, complete. Read it after you have tried, to compare. Copying it is not the capstone.
+`node tools/restore.mjs 10` puts in the example feature, shared task lists, complete. Read it after you have tried, to compare. Copying it is not the capstone. It replaces your own `src/routes.js`, `PLAN.md` and `DEMO-SCRIPT.md` (saved in `restore-backup/` first): to read the example without that, open its `.answer` files in `restore/challenge-10/`, or run it in a second clone.
 
 ## Results
 
