@@ -126,7 +126,7 @@ and after the challenge 6 routes:
 
 ### Step 5: every caller goes through the usage context
 
-Four files still speak to the `usage` table themselves. Change each one to call `src/usage/index.js` instead.
+Four places still reach the `usage` table from outside `src/usage/`: the daily limit and the two Generate services through the old repository functions, and the worker with its own SQL. Change each one to call `src/usage/index.js` instead.
 
 In `src/services/limits.js`, replace the import of `creditsUsedSince` with:
 
@@ -224,7 +224,7 @@ The daily limit is "check, then add one". Generate reads today's credits (say 16
 
 ## Tools you will meet elsewhere
 
-Real teams use **Pact** for consumer-driven contracts: the consumer's own tests write the contract file, and a broker shares it with the provider's build, which replays it. Pact JS is free (MIT), about 34 MiB installed. It is an optional stretch, not needed here: `tools/verify-contract.mjs` is the same idea in 60 lines. **OpenAPI** is the usual format for a provider's published contract; it uses JSON Schema for the shapes, of which `contracts/usage-v1.json` uses four keywords.
+Real teams use **Pact** for consumer-driven contracts: the consumer's own tests write the contract file, and the provider's build replays it. Pact JS is free (MIT), about 34 MiB installed. It is an optional stretch, not needed here: `tools/verify-contract.mjs` is the same idea in 60 lines. **OpenAPI** is the usual format for a provider's published contract; it uses JSON Schema for the shapes, of which `contracts/usage-v1.json` uses four keywords.
 
 ## The drill (15 minutes)
 
