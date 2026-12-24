@@ -1,0 +1,154 @@
+// test/usage-contract.test.js (given in challenge 8)
+// The usage context and its contract: the translating layer, GET /usage/v1/days/:date, the published
+// contract (contracts/usage-v1.json), every consumer's file (contracts/consumers/), what the course's
+// rules say about a rename, and the boundary itself: only src/usage/ touches the usage table.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import pg from 'pg';
+import { startServer } from '../src/server.js';
+import { signedInUser, removeUsers } from './helpers/session.js';
+import { toUsageRecord, recordCall, creditsOn, dayOf } from '../src/usage/index.js';
+import { checkDailyLimit } from '../src/services/limits.js';
+import { differences } from '../tools/verify-contract.mjs';
+import { compareSchemas } from '../tools/compare-schemas.mjs';
+
+const readJson = (path) => JSON.parse(readFileSync(new URL(`../${path}`, import.meta.url), 'utf8'));
+const contract = readJson('contracts/usage-v1.json');
+const dashboard = readJson('contracts/consumers/dashboard.json');
+const today = dayOf(new Date());
+
+let server;
+let base;
+let db;
+let owner;
+let other;
+
+before(async () => {
+  ({ server, base } = await startServer(0));
+  db = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  await db.connect();
+  owner = await signedInUser(base, { label: 'usage' });
+  other = await signedInUser(base, { label: 'usage-other' });
+  // Two billed calls for the owner today, and one for someone else, which must not count.
+  await recordCall(toUsageRecord({ ownerId: owner.id, generationId: null, creditsCharged: 40 }));
+  await recordCall(toUsageRecord({ ownerId: owner.id, generationId: null, creditsCharged: 40 }));
+  await recordCall(toUsageRecord({ ownerId: other.id, generationId: null, creditsCharged: 40 }));
+});
+
+after(async () => {
+  await removeUsers(db, [owner?.id, other?.id]);
+  await db.end();
+  await new Promise((resolve) => server.close(resolve));
+});
+
+/** GET /usage/v1/days/<day> as the owner. */
+async function getDay(day, cookie = owner.cookie) {
+  const response = await fetch(`${base}/usage/v1/days/${day}`, { headers: cookie ? { Cookie: cookie } : {} });
+  return { status: response.status, body: await response.json() };
+}
+
+test('the translating layer turns a charge in the tasks words into a usage record', () => {
+  assert.deepEqual(toUsageRecord({ ownerId: 7, generationId: 41, creditsCharged: 40 }), { account: 7, call: 41, credits: 40 });
+  assert.deepEqual(toUsageRecord({ ownerId: 7, generationId: null, creditsCharged: 40 }), { account: 7, call: null, credits: 40 });
+  assert.equal(toUsageRecord({ ownerId: 7, generationId: 41, creditsCharged: 0 }), null, 'a call that spent nothing is not a record');
+  assert.throws(() => toUsageRecord({ ownerId: 7, generationId: 41, creditsCharged: '40' }), /credits/);
+});
+
+test('GET /usage/v1/days/:date needs a session', async () => {
+  const { status, body } = await getDay(today, null);
+  assert.equal(status, 401);
+  assert.deepEqual(body, { error: 'sign in first' });
+});
+
+test('a date that is not a day, or a day that has not started, gets 400', async () => {
+  for (const day of ['yesterday', '2026-02-30', '3000-01-01']) {
+    const { status, body } = await getDay(day);
+    assert.equal(status, 400, `${day} should get 400`);
+    assert.equal(typeof body.error, 'string');
+  }
+});
+
+test("one day of one account: its credits and records, open today, closed before", async () => {
+  const now = await getDay(today);
+  assert.equal(now.status, 200);
+  assert.deepEqual(Object.keys(now.body).sort(), ['account', 'credits', 'date', 'records', 'state', 'window']);
+  assert.equal(now.body.account, owner.id);
+  assert.equal(now.body.date, today);
+  assert.equal(now.body.credits, 80, "two records of 40; the other account's record does not count");
+  assert.equal(now.body.records, 2);
+  assert.equal(now.body.state, 'open');
+  assert.deepEqual(now.body.window, { from: `${today}T00:00:00.000Z`, to: new Date(Date.parse(`${today}T00:00:00.000Z`) + 86400000).toISOString() });
+  const before = await getDay('2026-12-01');
+  assert.equal(before.status, 200);
+  assert.equal(before.body.credits, 0);
+  assert.equal(before.body.records, 0);
+  assert.equal(before.body.state, 'closed');
+});
+
+test('the answer keeps the published contract, and the contract lists every field it sends', async () => {
+  const { body } = await getDay(today);
+  const found = differences(contract.response.schema, body);
+  assert.deepEqual(found.filter((item) => item.fails), [], 'the answer does not fit contracts/usage-v1.json');
+  assert.deepEqual(found.map((item) => `${item.path}`), [], 'contracts/usage-v1.json does not list every field the answer sends');
+});
+
+test('every consumer file passes against the real provider', async () => {
+  const files = readdirSync(new URL('../contracts/consumers/', import.meta.url));
+  assert.ok(files.length > 0, 'contracts/consumers/ has no consumer file');
+  for (const file of files) {
+    const consumer = readJson(`contracts/consumers/${file}`);
+    for (const step of consumer.interactions) {
+      const response = await fetch(`${base}${step.request.path}`, { method: step.request.method, headers: { Cookie: owner.cookie } });
+      assert.equal(response.status, step.status, `${file}: ${step.name}`);
+      const failures = differences(step.body, await response.json()).filter((item) => item.fails);
+      assert.deepEqual(failures, [], `${file}: ${step.name}`);
+    }
+  }
+});
+
+test("a renamed field fails the dashboard's contract test", async () => {
+  const { body } = await getDay(today);
+  const need = dashboard.interactions[0].body;
+  assert.deepEqual(differences(need, body).filter((item) => item.fails), [], 'the real answer passes first');
+  // TODO(usage): make a copy of body as the provider would send it after renaming credits to creditsUsed
+  // (every other field stays), check the copy against need with differences(), keep the items that fail,
+  // and expect exactly one, on the path $.credits. Then delete the assert.fail line below.
+  assert.fail('write this test: TODO(usage) in test/usage-contract.test.js');
+});
+
+test("the course's rules call the rename breaking, and a new optional field safe", () => {
+  const v1 = contract.response.schema;
+  const renamed = structuredClone(v1);
+  renamed.properties.creditsUsed = renamed.properties.credits;
+  delete renamed.properties.credits;
+  renamed.required = renamed.required.map((name) => (name === 'credits' ? 'creditsUsed' : name));
+  assert.deepEqual(compareSchemas(v1, renamed, 'response'), { breaking: [{ path: '$.properties.credits', change: 'removed' }], risky: [] });
+  const added = structuredClone(v1);
+  added.properties.timeZone = { type: 'string' };
+  assert.deepEqual(compareSchemas(v1, added, 'response'), { breaking: [], risky: [] });
+});
+
+test('the daily limit counts through the usage context', async () => {
+  assert.equal(await creditsOn(owner.id, today), 80);
+  assert.deepEqual(await checkDailyLimit(owner.id), { ok: true, used: 80 });
+  await recordCall(toUsageRecord({ ownerId: owner.id, generationId: null, creditsCharged: 120 }));
+  const limit = await checkDailyLimit(owner.id);
+  assert.equal(limit.ok, false);
+  assert.equal(limit.used, 200);
+});
+
+test('only src/usage/ touches the usage table, and nothing imports its insides', () => {
+  const files = [
+    ...readdirSync(new URL('../src/', import.meta.url), { recursive: true }).map((name) => `src/${name}`),
+    ...readdirSync(new URL('../worker/', import.meta.url), { recursive: true }).map((name) => `worker/${name}`),
+    'worker.js',
+  ].map((name) => name.replaceAll('\\', '/')).filter((name) => name.endsWith('.js') && !name.startsWith('src/usage/'));
+  const offenders = [];
+  for (const name of files) {
+    const source = readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
+    if (/\b(FROM|INTO|UPDATE|JOIN)\s+usage\b/i.test(source)) offenders.push(`${name} has SQL on the usage table`);
+    if (/usage\/(records|report|translate|http)\.js/.test(source)) offenders.push(`${name} imports from inside src/usage/ (use src/usage/index.js)`);
+  }
+  assert.deepEqual(offenders, []);
+});
