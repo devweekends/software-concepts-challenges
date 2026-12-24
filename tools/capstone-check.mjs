@@ -23,7 +23,7 @@ export const EXAMPLE_TEST = 'test/feature/example.test.js';
 const childEnv = { ...process.env };
 delete childEnv.NODE_TEST_CONTEXT;
 
-/** Runs a command and collects what it prints. On Windows npm is npm.cmd, hence the shell for npm. */
+/** Runs a command and collects what it prints. On Windows npm is npm.cmd, hence the shell for npm (one string, no list). */
 function run(command, args, { timeoutMs = 600000, shell = false } = {}) {
   const result = spawnSync(command, args, { env: childEnv, encoding: 'utf8', timeout: timeoutMs, shell, maxBuffer: 64 * 1024 * 1024 });
   const output = `${result.stdout ?? ''}${result.stderr ?? ''}`.replace(/\r/g, '');
@@ -89,7 +89,7 @@ export async function runCapstone(pass, fail) {
   if (worker) {
     fail('npm-test', `your own worker is running (process ${worker}), and it would take the tests' jobs. Stop it: node worker.js stop`);
   } else {
-    const tests = run('npm', ['test'], { shell: true });
+    const tests = run('npm test', [], { shell: true });
     const counts = testCounts(tests.output);
     if (tests.status === 0 && counts.fail === 0) ok('npm-test', `(${countsText(counts)})`);
     else {
