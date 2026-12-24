@@ -1,6 +1,7 @@
 // tools/check.mjs
 // The Errand setup check. One line per check. The exit code is 0 only when every check passes.
 // A PASS line names the check. A FAIL line names the problem and says how to fix it.
+// With --capstone (challenge 10) it then runs the six capstone checks of tools/capstone-check.mjs.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import net from 'node:net';
@@ -93,6 +94,20 @@ if (!process.env.PRACTICE_API_URL) {
     else fail('practice-api', `answered ${response.status} on /version. Run: docker compose up -d`);
   } catch (err) {
     fail('practice-api', `no answer on /version (${err.message}). Run: docker compose up -d`);
+  }
+}
+
+// 8. Challenge 10: the capstone checks (tools/capstone-check.mjs), with --capstone, or by themselves once
+// test/feature/ holds a test file. They need everything above, so they run only when it all passed.
+const capstone = process.argv.includes('--capstone') || (existsSync('test/feature') && readdirSync('test/feature', { recursive: true }).some((name) => /\.test\.m?js$/.test(String(name))));
+if (capstone) {
+  if (failed > 0) {
+    fail('capstone', 'the capstone checks did not run, because a setup check above failed. Fix that first.');
+    console.log('CAPSTONE: 0 of 6 checks passed (not run)');
+  } else {
+    const { runCapstone } = await import('./capstone-check.mjs');
+    const { passed, total } = await runCapstone(pass, fail);
+    console.log(`CAPSTONE: ${passed} of ${total} checks passed`);
   }
 }
 
