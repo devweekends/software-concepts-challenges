@@ -18,8 +18,8 @@ BEGIN;
 -- The typo search needs pg_trgm, and migration 011 is what installs it. So it is installed here, inside
 -- this transaction only: the ROLLBACK at the end takes it away again.
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
--- Your threshold for the typo search (README step 5): change 0.3 to the one you chose. SET LOCAL lasts
--- until the end of the transaction.
+-- The "before" plans use the default 0.3; you run this file once, before you choose your own threshold
+-- (README step 5). SET LOCAL lasts until the end of the transaction.
 SET LOCAL pg_trgm.word_similarity_threshold = 0.3;
 
 -- 1. Plain search, with a typo and without.
