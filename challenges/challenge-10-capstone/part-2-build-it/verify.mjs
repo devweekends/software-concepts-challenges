@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { planHistory } from '../plan-history.mjs';
 
 // A test run inside this check must report its own result: without this, Node treats it as part of
 // this run (NODE_TEST_CONTEXT) and it always exits 0, even when its tests fail.
@@ -38,6 +39,12 @@ for (const name of ['npm-test', 'kill-test', 'contract-verifier', 'secret-scan',
     assert.ok(line.startsWith('PASS'), `${line || `no ${name} line`}\nRun node tools/check.mjs --capstone and read its FAIL lines.`);
   });
 }
+
+test('Git shows the feature built after the plan and its first test (best effort, ../plan-history.mjs)', () => {
+  const { problems, ready, srcChangedSince } = planHistory(root);
+  assert.deepEqual(problems, [], problems.join('\n'));
+  assert.ok(srcChangedSince, `src/ is the same as at ${ready?.slice(0, 7)}, where the plan and the first feature test are complete. Commit your feature (step 4). If it was committed before the plan, say so to your mentor.`);
+});
 
 test('results.md has no placeholder left', () => {
   const results = readText('results.md');
