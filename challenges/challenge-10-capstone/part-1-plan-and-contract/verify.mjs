@@ -37,7 +37,8 @@ function section(text, heading) {
 export function schemaProblems(schema, path = '$') {
   const problems = [];
   if (typeof schema !== 'object' || schema === null || Array.isArray(schema)) return [`${path}: a schema must be an object`];
-  for (const key of Object.keys(schema)) if (!['type', 'required', 'properties', 'enum'].includes(key)) problems.push(`${path}: "${key}" is not in the course's subset (type, required, properties, enum)`);
+  // A note for people ($comment, description) changes nothing, so it may be there.
+  for (const key of Object.keys(schema)) if (!['type', 'required', 'properties', 'enum', '$comment', 'description'].includes(key)) problems.push(`${path}: "${key}" is not in the course's subset (type, required, properties, enum)`);
   const TYPES = ['object', 'array', 'string', 'number', 'boolean', 'null'];
   if (!TYPES.includes(schema.type)) problems.push(`${path}: type must be one of ${TYPES.join(', ')}`);
   if (schema.enum !== undefined && (!Array.isArray(schema.enum) || schema.enum.length === 0)) problems.push(`${path}: enum must be a list of values`);
@@ -70,8 +71,8 @@ test('PLAN.md names at least three different modules from 1 to 9', () => {
 });
 
 test('the contract file named in PLAN.md exists and keeps to the rules of module 8', () => {
-  const named = /contracts\/[\w./-]+\.json/.exec(section(readText(PLAN), 'The contract'))?.[0];
-  assert.ok(named, 'PLAN.md names no contract file. Write its path, such as contracts/shared-lists-v1.json, under "The contract".');
+  const named = /^Contract file:[^\n]*?(contracts\/[\w./-]+\.json)/m.exec(readText(PLAN))?.[1];
+  assert.ok(named, 'PLAN.md names no contract file. Write its path on the line "Contract file:", such as contracts/shared-lists-v1.json.');
   assert.ok(existsSync(`${root}${named}`), `${named} is named in PLAN.md but does not exist. Write it (README step 3).`);
   let contract;
   try { contract = JSON.parse(readText(named)); } catch (err) { assert.fail(`${named} is not valid JSON: ${err.message}`); }
