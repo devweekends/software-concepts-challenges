@@ -16,7 +16,7 @@ Goal: the worker becomes one program that runs in the background and can be stop
 
 ## Why `node worker.js`, not `npm run`
 
-Start the worker with `node worker.js start`. Through a wrapper such as `npm run`, Ctrl+C and the process id in the lock belong to the wrapper and to Node in different ways on each system; started with `node`, the process in the lock is the worker itself, and Ctrl+C reaches it.
+Start the worker with `node worker.js start`. Started that way, Ctrl+C reaches the worker itself, not a wrapper such as `npm run`, so the worker can finish its step and remove its lock. (The lock always holds the worker's own process id, however it was started.)
 
 ## Steps
 
@@ -76,7 +76,7 @@ A process id can be used again by another program later (after a restart, for ex
 
 ### Cancel a job
 
-`node worker.js cancel <job id>` marks a job `cancelled` (the user no longer wants it). A running job is noticed at its next lease renewal, and the worker aborts its call. The state check stops a waiting one before it starts.
+`node worker.js cancel <job id>` marks a job `cancelled` (the user no longer wants it). A running job is noticed at its next lease renewal, and the worker aborts its call. A waiting one is never claimed: the cancel itself ends it and fails its generation. The state check only catches a cancel that lands between a claim and the check.
 
 ## Other systems
 
