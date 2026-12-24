@@ -63,6 +63,8 @@ export function createPracticeServer(options = {}) {
   let nextJob = 1;
   /** @type {Map<string, object>} */
   const jobs = new Map();
+  // Idempotency-Key of POST /v1/jobs to the job it started: the same key gets the same job, charged once.
+  const jobKeys = new Map();
   /** @type {object[]} */
   const deliveries = [];
   const timers = new Set();
@@ -205,6 +207,16 @@ export function createPracticeServer(options = {}) {
     // even when the webhook arrives before the caller has saved the job id.
     const reference = body.value?.reference;
     if (reference !== undefined && (typeof reference !== 'string' || reference.length > 100)) return send(res, 400, { error: 'reference must be text of at most 100 characters' });
+    // The same Idempotency-Key as before: the same job again, not a new one and not a new charge.
+    const idemKey = req.headers['idempotency-key'];
+    const fingerprint = createHash('sha256').update(JSON.stringify([prompt, reference ?? null])).digest('hex');
+    if (idemKey) {
+      const seen = jobKeys.get(idemKey);
+      if (seen) {
+        if (seen.fingerprint !== fingerprint) return send(res, 422, { error: 'this Idempotency-Key was already used with a different prompt or reference' });
+        return send(res, 202, seen.body, { 'Idempotency-Replayed': 'true' });
+      }
+    }
     refreshQuota();
     if (forced429 > 0 || credits < COST_PER_CALL) {
       // A 429 asked for with /admin/next-429 says to wait 5 seconds; a real one waits for the daily reset.
@@ -229,7 +241,9 @@ export function createPracticeServer(options = {}) {
       // Pretty-printed, as Stripe sends its events: the receiver must check these exact bytes.
       deliver({ id: `msg_${randomBytes(6).toString('hex')}`, jobId: job.id }, JSON.stringify(event, null, 2), 1);
     });
-    send(res, 202, { jobId: job.id, status: job.status, creditsCharged: job.creditsCharged, creditsRemaining: job.creditsRemaining });
+    const accepted = { jobId: job.id, status: 'queued', creditsCharged: job.creditsCharged, creditsRemaining: job.creditsRemaining };
+    if (idemKey) jobKeys.set(idemKey, { fingerprint, body: accepted });
+    send(res, 202, accepted);
   }
 
   const server = http.createServer(async (req, res) => {
