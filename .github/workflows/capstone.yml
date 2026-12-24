@@ -1,0 +1,66 @@
+# The capstone check on a CI runner (challenge 10). It starts the database and the practice API, as
+# "docker compose up -d" does on your laptop, then runs the same one command: node tools/check.mjs --capstone.
+# It runs when you push the tag capstone-1, or when you start it by hand from the Actions tab.
+# Make the tag with:  git tag capstone-1 && git push origin capstone-1
+#
+# No repository secret is needed. .env is never in Git, so this run writes its own from .env.example,
+# with new random values for the three secrets: they open only the database and the practice API that
+# this run starts, and they end with it.
+name: capstone
+
+on:
+  push:
+    tags:
+      - capstone-1
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  capstone:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Get the repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          # The whole history: the part 1 check reads the order of your commits.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+
+      - name: Write .env for this run
+        run: |
+          password="ci-$(openssl rand -hex 12)"
+          key="pk_practice_$(openssl rand -hex 12)"
+          secret="whsec_ci_$(openssl rand -hex 16)"
+          echo "::add-mask::$password"
+          echo "::add-mask::$key"
+          echo "::add-mask::$secret"
+          sed -e "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$password|" \
+              -e "s|^DATABASE_URL=.*|DATABASE_URL=postgres://errand:$password@127.0.0.1:5432/errand|" \
+              -e "s|^PRACTICE_API_KEY=.*|PRACTICE_API_KEY=$key|" \
+              -e "s|^PRACTICE_WEBHOOK_SECRET=.*|PRACTICE_WEBHOOK_SECRET=$secret|" \
+              .env.example > .env
+
+      - name: Start the database and the practice API
+        run: docker compose up -d --build
+
+      - name: Install
+        run: npm ci
+
+      - name: Migrations
+        # tools/migrate.mjs waits up to 20 seconds for Postgres to answer.
+        run: node tools/migrate.mjs
+
+      - name: The capstone check
+        run: node tools/check.mjs --capstone
+
+      - name: Stop the containers
+        if: always()
+        run: docker compose down --volumes
