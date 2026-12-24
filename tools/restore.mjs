@@ -9,6 +9,7 @@
 //   node tools/restore.mjs 6    the end of challenge 6: everything in 5, plus "Sign in with" the local provider
 //   node tools/restore.mjs 7    the end of challenge 7: everything in 6, plus the worker, its stop, its lock and the kill test
 //   node tools/restore.mjs 8    the end of challenge 8: everything in 7, plus usage behind its own context and contract
+//   node tools/restore.mjs 9    the end of challenge 9: everything in 8, plus search: trigram index, typos, full text
 // Read the answers after you have tried the challenge yourself. If you use a restore, say so.
 //
 // The answers are in restore/challenge-<n>/, laid out like the project, each file with .answer added to its
@@ -19,7 +20,7 @@ import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 
-const LAST = 8;
+const LAST = 9;
 const WHAT = {
   0: 'end of challenge 0: .env, .gitignore, the hook, Docker, migration 001',
   1: 'end of challenge 1: the above, plus priority through every layer',
@@ -30,6 +31,7 @@ const WHAT = {
   6: 'end of challenge 6: the above, plus "Sign in with" the local provider: state, nonce, PKCE and token refresh',
   7: 'end of challenge 7: the above, plus the worker: claim, four checks, lease, checkpoints, stop, lock file and the kill test',
   8: 'end of challenge 8: the above, plus usage in its own context (src/usage/), the v1 contract, the translating layer and the contract tests',
+  9: 'end of challenge 9: the above, plus search on your tasks: a trigram index for ILIKE, a typo search with a threshold, and full-text search with ranking',
 };
 
 const target = process.argv[2];

@@ -1,0 +1,8 @@
+-- Challenge 9, for a copy where 011 or 012 ran before its TODO(search) was written: a migration that
+-- has run never runs again, so its missing lines go in a new file. Each line does nothing when what it
+-- makes is there already (IF NOT EXISTS), so this is safe on every copy.
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+CREATE INDEX IF NOT EXISTS tasks_title_trgm ON tasks USING gin (title gin_trgm_ops);
+ALTER TABLE tasks ADD COLUMN IF NOT EXISTS search tsvector
+  GENERATED ALWAYS AS (to_tsvector('english', title)) STORED;
+CREATE INDEX IF NOT EXISTS tasks_search ON tasks USING gin (search);
