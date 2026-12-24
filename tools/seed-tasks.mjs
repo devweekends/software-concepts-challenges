@@ -78,7 +78,7 @@ async function sizes(db) {
   const { rows } = await db.query(`SELECT count(*)::int AS rows,
     pg_size_pretty(pg_relation_size('tasks')) AS table_size,
     pg_size_pretty(pg_total_relation_size('tasks')) AS total_size FROM tasks`);
-  return `${rows[0].rows.toLocaleString('en')} rows, ${rows[0].table_size} for the rows, ${rows[0].total_size} with the indexes`;
+  return `${rows[0].rows.toLocaleString('en')} row${rows[0].rows === 1 ? '' : 's'}, ${rows[0].table_size} for the rows, ${rows[0].total_size} with the indexes`;
 }
 
 async function main() {
