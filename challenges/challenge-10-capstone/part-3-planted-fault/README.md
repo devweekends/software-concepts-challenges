@@ -38,7 +38,7 @@ Sign in on port 3002 as `pack-owner@example.com`, password `pack password, throw
 |---|---|
 | 1 | Ask your mentor for your pack |
 | 2 | Load the control pack, try Errand on 3002 (sign in, add a task, Generate, search with a typo, the usage dashboard: `node tools/usage-dashboard.mjs pack-owner@example.com http://127.0.0.1:3002`), then `node tools/drill.mjs --reset` |
-| 3 | When your pack arrives, put its folder next to `packs/control/` (for example `packs/mentor/`), write the time in `FAULT.md`, and `node tools/drill.mjs --pack packs/mentor` |
+| 3 | When your pack arrives, put its folder next to `packs/control/` (for example `packs/mentor/`), write the time in `FAULT.md`, and `node tools/drill.mjs --pack packs/mentor`. Never commit that folder: your repository is public, and the pack would show the fault to the next learner |
 | 4 | Write the symptom, then your hypothesis and its prediction, **before** you look for the cause. Then the evidence, the cause, the fix, the minutes, in `FAULT.md` |
 | 5 | Fix it in the pack (its `drill.env`, or the rows in `errand_pack`), `--stop` and `--pack` again, and check the symptom is gone |
 | 6 | Run `node tools/check.mjs --capstone` on your own Errand again: it still passes (as in part 2) |
