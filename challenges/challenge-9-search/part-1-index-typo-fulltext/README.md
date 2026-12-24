@@ -1,6 +1,6 @@
 # Challenge 9, part 1: an index, typos and full text
 
-Goal: Errand gets a search box. You search your tasks for `recieve`, the task says `receive`, and a plain search finds nothing. On 200,004 tasks, even the right spelling takes {{PLAIN_BEFORE_MS}} ms, because Postgres reads every row. You fix each limit in turn and measure each fix: a trigram index that makes `ILIKE` fast, a typo search with a threshold you choose, and a full-text search that finds `runs` when you type `running` and puts the best match first. Then, in the drill, an index that exists and is not used.
+Goal: Errand gets a search box. You search your tasks for `recieve`, the task says `receive`, and a plain search finds nothing. On 200,004 tasks, even the right spelling takes most of a second (703 and 1,174 ms in two runs on our laptop), because Postgres reads every row. You fix each limit in turn and measure each fix: a trigram index that makes `ILIKE` fast, a typo search with a threshold you choose, and a full-text search that finds `runs` when you type `running` and puts the best match first. Then, in the drill, an index that exists and is not used.
 
 This challenge goes with module 9 of the course, Search that forgives typos.
 
@@ -46,7 +46,7 @@ It copies the tests `test/search.test.js` and two migrations, `db/migrations/011
 
 | The problem | What you see | The tool | What it cannot do |
 |---|---|---|---|
-| Speed: every row is read | `Seq Scan`, {{PLAIN_BEFORE_MS}} ms for one row out of 200,004 | a GIN trigram index, which `ILIKE '%word%'` can use | find a typo |
+| Speed: every row is read | `Seq Scan`, 703 to 1,174 ms on our laptop, for one row out of 200,004 | a GIN trigram index, which `ILIKE '%word%'` can use | find a typo |
 | Typos: `recieve` is not `receive` | 0 rows | trigram similarity, `<%`, with a threshold | know that `runs` and `running` are one word |
 | Word forms and order: `running late` | `ILIKE` needs the exact characters, and returns rows in no useful order | full-text search, `@@`, ranked with `ts_rank` | find a typo (`recieve` matches nothing) |
 
@@ -70,14 +70,14 @@ Each place to change has a comment that starts with `TODO(search)`. Run the comm
 
 | # | Do this | What you should see |
 |---|---|---|
-| 1 | `node --env-file=.env --test test/search.test.js` | {{STEP1}} |
-| 2 | Wire the search into the list and the page (code below) | {{STEP2}} |
+| 1 | `node --env-file=.env --test test/search.test.js` | 8 tests, 0 pass. The first failure is `200 !== 400`: Errand still ignores `?q=` and answers the whole list |
+| 2 | Wire the search into the list and the page (code below) | 2 pass, 6 fail: no trigram index yet, no `search` column yet, and the typo and words searches answer `500 !== 200` (the test output says why: `TODO(search): choose TYPO_THRESHOLD`, `TODO(search): SEARCH_SQL.words is not written yet`) |
 | 3 | Seed 200,004 tasks, save the plans before any index (below) | `results/before.txt` with three `Seq Scan` plans |
-| 4 | Write the index in `011_trigram.sql` and the column and its index in `012_fulltext.sql`, then `node tools/migrate.mjs` | {{STEP4}} |
-| 5 | The typo search: your threshold in `src/services/search.js`, the SQL in `src/repositories/search.js` | {{STEP5}} |
+| 4 | Write the index in `011_trigram.sql` and the column and its index in `012_fulltext.sql`, then `node tools/migrate.mjs` | `applied 011_trigram.sql`, `applied 012_fulltext.sql`. Then 5 pass, 3 fail: the typo and words searches, and the test that runs all three |
+| 5 | The typo search: your threshold in `src/services/search.js`, the SQL in `src/repositories/search.js` | 6 pass, 2 fail: the words search, and the test that runs all three |
 | 6 | The words search: the SQL in `src/repositories/search.js` | All 8 pass |
 | 7 | Save the plans after (below) | `results/after.txt` with `Bitmap Index Scan` on each search |
-| 8 | `npm test` | Every test passes: {{NPMTEST}} |
+| 8 | `npm test` | Every test passes: `tests 120`, `pass 112`, `skipped 8` without the provider of challenge 6 running (its eight tests are skipped) |
 | 9 | Try it: `npm start`, open http://127.0.0.1:3000, add a task "please receive the file from Sara", search `recieve` in each mode | Plain finds nothing, typos finds it, words finds nothing |
 | 10 | The drill (below) | |
 | 11 | `node --test challenges/challenge-9-search/part-1-index-typo-fulltext/verify.mjs` | Every check passes once `results.md` and `drill-9.md` are written |
@@ -193,7 +193,7 @@ Then:
 node tools/migrate.mjs
 ```
 
-On 200,004 rows this takes a few seconds ({{MIGRATE_S}} s on our laptop). While a `CREATE INDEX` runs, it blocks every write to `tasks`: nobody can add a task until it is done. `CREATE INDEX CONCURRENTLY` does not block writes. It reads the table twice and waits for running transactions, so it takes longer, and it cannot run inside a transaction. `tools/migrate.mjs` runs each file inside one, so these migrations use the plain form. On a big table in production you would run a `CONCURRENTLY` index on its own, outside the migration tool.
+On 200,004 rows this takes a few seconds (about 12 s on our laptop: 3.4 s for the trigram index, 7.9 s for the column, 0.5 s for its index s on our laptop). While a `CREATE INDEX` runs, it blocks every write to `tasks`: nobody can add a task until it is done. `CREATE INDEX CONCURRENTLY` does not block writes. It reads the table twice and waits for running transactions, so it takes longer, and it cannot run inside a transaction. `tools/migrate.mjs` runs each file inside one, so these migrations use the plain form. On a big table in production you would run a `CONCURRENTLY` index on its own, outside the migration tool.
 
 If you ran `node tools/migrate.mjs` before you wrote these statements, 011 and 012 count as done and will not run again. Write the missing statements in a new file, `db/migrations/013_search_if_missing.sql` (with `IF NOT EXISTS`, as `restore/challenge-9/` shows), and migrate again.
 
@@ -258,7 +258,7 @@ Postgres is enough for Errand's search. Bigger needs (many languages, spelling s
 node tools/drill.mjs 9
 ```
 
-The first time, it makes a database of its own, `errand_drill_9`, with the copy's migrations and the 200,004 seeded tasks (about {{DRILL_SETUP_S}} s). Then it starts a copy of Errand on port 3002, its code in `drill-9/src/`, signs in as the copy's user and times a few searches from the outside. Then it stops the copy. Your own Errand and your own database are not touched. The database stays, so you can look at it:
+The first time, it makes a database of its own, `errand_drill_9`, with the copy's migrations and the 200,004 seeded tasks (about 40 s on our laptop s). Then it starts a copy of Errand on port 3002, its code in `drill-9/src/`, signs in as the copy's user and times a few searches from the outside. Then it stops the copy. Your own Errand and your own database are not touched. The database stays, so you can look at it:
 
 ```
 docker compose exec db psql -U errand -d errand_drill_9
