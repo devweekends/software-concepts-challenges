@@ -1,12 +1,12 @@
 # Challenge 7, part 2: stop and lock
 
-Goal: the worker becomes one program that runs in the background and can be stopped politely. `node worker.js stop` writes a stop request into the database; the worker reads it at its safe points, lets each running step finish and be recorded, and exits. Ctrl+C does the same, and a second Ctrl+C stops at once, passing the cancellation down to the model API call with an `AbortController`. A lock file holds the worker's process id, so a second start is refused, and a lock left by a worker that was killed is found and removed. You start from your own part 1.
+Goal: the worker becomes one program that runs in the background and can be stopped politely. `node worker.js stop` writes a stop request into the database; the worker reads it when it looks for new work (when it starts, every 10 seconds and when a job ends), lets each running step finish and be recorded, and exits. Ctrl+C does the same, and a second Ctrl+C stops at once, passing the cancellation down to the model API call with an `AbortController`. A lock file holds the worker's process id, so a second start is refused, and a lock left by a worker that was killed is found and removed. You start from your own part 1.
 
 ## 101: words you need
 
 | Word | Plain meaning |
 |---|---|
-| Safe point | A place in the loop where stopping cuts nothing: before a claim, before a step, and every 10 seconds on the worker's timer |
+| Safe point | A place in the loop where stopping cuts nothing: before a claim and before a step |
 | Stop request | A time written into `worker_control.stop_requested_at` by `node worker.js stop`. It works on every system, with no signals |
 | `SIGINT` | What Node gets when you press Ctrl+C in its terminal. A listener (`process.on('SIGINT', ...)`) replaces Node's own "end at once", so the listener must end the worker itself |
 | `AbortController` | Gives a `signal` to `fetch`. `controller.abort()` ends the wait for the answer. It does not undo a call the API already accepted: that call may still be charged |

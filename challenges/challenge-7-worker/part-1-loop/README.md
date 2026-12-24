@@ -64,7 +64,7 @@ Each place to change has a comment that starts with `TODO(worker) part 1`. Run t
 
 | # | Do this | What you should see |
 |---|---|---|
-| 1 | `.gitignore`: add a line `.worker.lock*` (the worker's lock file from part 2 must never be committed) | |
+| 1 | `.gitignore`: add a line `.worker.lock*` if it is not there yet (the worker's lock file from part 2 must never be committed) | |
 | 2 | `db/migrations/009_worker_jobs.sql`: add the primary key on `job_steps (job_id, step)` (`TODO(worker)`). Then `node tools/migrate.mjs` | `applied 009_worker_jobs.sql` |
 | 3 | `node --env-file=.env --test test/worker.test.js` | 13 tests: 5 pass, 8 fail. The checks for sign-in, permission and the credit limit find nothing, no lease is renewed (`0 !== 1`), and the key is `generate` instead of `job-41:generate` |
 | 4 | [src/services/generations.js](../../../src/services/generations.js) `requestGeneration` and [test/async-generate.test.js](../../../test/async-generate.test.js): the code below | |
