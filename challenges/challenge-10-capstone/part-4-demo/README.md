@@ -41,6 +41,7 @@ The check in step 5 is not in the five minutes. Phone only: write the script and
 When the four parts pass, commit everything the workflow checks, by file name (never `git add .`), check that nothing is left, then tag and push the tag:
 
 ```
+git add challenges/challenge-10-capstone/part-1-plan-and-contract/results.md challenges/challenge-10-capstone/part-2-build-it/results.md
 git add challenges/challenge-10-capstone/part-3-planted-fault/FAULT.md challenges/challenge-10-capstone/part-3-planted-fault/results.md
 git add challenges/challenge-10-capstone/part-4-demo/DEMO-SCRIPT.md challenges/challenge-10-capstone/part-4-demo/DEFENCE.md challenges/challenge-10-capstone/part-4-demo/DEMO.md challenges/challenge-10-capstone/part-4-demo/results.md
 git commit -m "Fault write-up, demo script, defence and the recording link"
