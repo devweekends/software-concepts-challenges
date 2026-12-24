@@ -85,7 +85,7 @@ Write the contract of the one new answer first. The rest of the plan follows fro
 | 6 | `node --env-file=.env --test test/feature/` | Your tests fail, and the first failure says the feature is missing (a `404 !== 201` for a route that does not exist, for example), not that the test is wrong |
 | 7 | `node --test challenges/challenge-10-capstone/part-1-plan-and-contract/verify.mjs` | Every check passes once `results.md` is written |
 
-The order of step 5 is checked from your Git history: the first commit with `PLAN.md` filled in and the first commit that adds your feature test must both come before any commit that changes `src/`, and neither may change `src/` itself. A check of history can be fooled; it is there to keep the habit honest, not to catch anyone.
+The order of step 5 is checked from your Git history (`challenges/challenge-10-capstone/plan-history.mjs`): no commit from the first commit with `PLAN.md` filled in to the first commit that adds your feature test (both included) may change `src/`. Part 2's check then looks the other way: `src/` must have changed since, because the feature is built after its plan. A check of history can be fooled; it is there to keep the habit honest, not to catch anyone.
 
 ## Your feature's tables
 

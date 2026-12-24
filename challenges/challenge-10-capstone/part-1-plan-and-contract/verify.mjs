@@ -1,17 +1,15 @@
 // Checks challenge 10, part 1. Run it from the project folder:
 //   node --test challenges/challenge-10-capstone/part-1-plan-and-contract/verify.mjs
-// It needs no database: it reads PLAN.md, your contract file, test/feature/ and your Git history.
+// It needs no database: it reads PLAN.md, your contract file, test/feature/ and your Git history
+// (../plan-history.mjs says how).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { compareSchemas } from '../../../tools/compare-schemas.mjs';
+import { planHistory, PLAN, EXAMPLE, PLACEHOLDERS } from '../plan-history.mjs';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
-const PLAN = 'challenges/challenge-10-capstone/part-1-plan-and-contract/PLAN.md';
-const EXAMPLE = 'test/feature/example.test.js';
-const PLACEHOLDERS = ['<write here', '<module number>'];
 
 /** A text file as a string, whether it was saved as UTF-8 or UTF-16 (PowerShell 5.1's > writes UTF-16). */
 function readText(path) {
@@ -52,8 +50,6 @@ export function schemaProblems(schema, path = '$') {
   }
   return problems;
 }
-
-const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' });
 
 test('PLAN.md is filled in', () => {
   const plan = readText(PLAN);
@@ -97,32 +93,8 @@ test('test/feature/ holds a test file of yours', () => {
 });
 
 test('Git shows the plan and a feature test committed before any change under src/ (best effort)', () => {
-  let order;
-  try { order = git('rev-list', '--reverse', '--topo-order', 'HEAD').split('\n').filter(Boolean); } catch {
-    assert.fail('git rev-list did not run. Is this folder a Git repository with at least one commit?');
-  }
-  const position = new Map(order.map((sha, index) => [sha, index]));
-  const changed = (sha) => git('show', '--name-only', '--format=', sha).split('\n').filter(Boolean);
-  // The first commit in which PLAN.md has no line in angle brackets left.
-  const planCommits = git('log', '--reverse', '--format=%H', '--', PLAN).split('\n').filter(Boolean);
-  const plan = planCommits.find((sha) => {
-    const text = git('show', `${sha}:${PLAN}`);
-    return !PLACEHOLDERS.some((mark) => text.includes(mark));
-  });
-  assert.ok(plan, 'no commit has PLAN.md filled in. Commit it (README step 5): git add PLAN.md and your test, then git commit.');
-  // The first commit that adds a test file of yours to test/feature/.
-  const added = git('log', '--reverse', '--diff-filter=A', '--name-only', '--format=@%H', '--', 'test/feature');
-  let feature = null;
-  let current = null;
-  for (const line of added.split('\n')) {
-    if (line.startsWith('@')) { current = line.slice(1); continue; }
-    if (!feature && /\.test\.m?js$/.test(line) && line !== EXAMPLE) feature = current;
-  }
-  assert.ok(feature, 'no commit adds a test file of yours to test/feature/. Commit your tests with the plan (README step 5).');
-  const first = Math.min(position.get(plan), position.get(feature));
-  const last = Math.max(position.get(plan), position.get(feature));
-  const early = order.slice(first, last + 1).filter((sha) => changed(sha).some((file) => file.startsWith('src/')));
-  assert.deepEqual(early.map((sha) => sha.slice(0, 7)), [], `these commits change src/ before (or with) the plan and the first feature test: ${early.map((sha) => sha.slice(0, 7)).join(', ')}. The plan and the tests come first; the feature code after.`);
+  const { problems } = planHistory(root);
+  assert.deepEqual(problems, [], problems.join('\n'));
 });
 
 test('results.md has no placeholder left', () => {
